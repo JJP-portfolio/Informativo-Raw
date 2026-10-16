@@ -60,11 +60,32 @@ filtra, redacta, publica y archiva. Más de **780 tests**.
 ## Uso
 
 ```bash
-python main.py            # scrapear todas las fuentes
-python query.py           # ver lo que hay en la base
-python api.py             # API REST en localhost
-pytest                    # correr los 780+ tests
+python -m venv .venv
+.venv/bin/pip install -e ".[dev,api,subscriptions,multimedia,nlp]"
+
+python main.py            # wrapper compatible: scrapear todas las fuentes
+python query.py           # wrapper compatible: ver lo que hay en la base
+python api.py             # wrapper compatible: API REST en localhost
+.venv/bin/pytest          # correr la suite de tests
 ```
+
+El código de aplicación vive en `src/informativo_raw/`. Los scripts de la raíz
+se conservan como wrappers de compatibilidad; el código nuevo debe importar
+desde `informativo_raw`, no desde módulos de la raíz.
+
+Los extras permiten instalar solo las capacidades necesarias:
+
+- `api`: FastAPI y Uvicorn.
+- `multimedia`: Whisper, OCR, imágenes y descarga de video.
+- `subscriptions`: bots de Telegram y suscripciones.
+- `nlp`: modelo y herramientas de spaCy.
+- `dev`: tests, cliente HTTP, Playwright y herramientas de calidad.
+
+El scraper programado por systemd deja un reporte de estado por fuente en
+`runtime/source_health.json`. Allí cada fuente figura como `ok`, `empty`,
+`error` u `omitted`, junto con artículos encontrados, artículos guardados y el
+motivo de los errores u omisiones. El directorio `runtime/` contiene
+únicamente datos operativos y no se versiona.
 
 ## Stack
 

@@ -86,11 +86,11 @@ def _make_context() -> MagicMock:
 class TestStart:
     """Tests para start() — /start handler."""
 
-    @patch("bot_suscripciones.is_admin", return_value=True)
-    @patch("bot_suscripciones.save_admin_chat_id")
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.save_admin_chat_id")
     async def test_admin_path(self, mock_save, mock_is_admin):
         """Admin que manda /start → se registra su chat_id."""
-        from bot_suscripciones import start
+        from informativo_raw.publisher.bot_suscripciones import start
 
         update = _make_update(chat_id=777)
         context = _make_context()
@@ -101,10 +101,10 @@ class TestStart:
         reply = update.message.reply_text.call_args[0][0]
         assert "admin" in reply.lower()
 
-    @patch("bot_suscripciones.is_admin", return_value=False)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=False)
     async def test_user_path(self, mock_is_admin):
         """Usuario normal que manda /start → mensaje de bienvenida."""
-        from bot_suscripciones import start
+        from informativo_raw.publisher.bot_suscripciones import start
 
         update = _make_update()
         context = _make_context()
@@ -119,11 +119,11 @@ class TestStart:
 class TestDetectarMail:
     """Tests para detectar_mail() — MessageHandler de texto."""
 
-    @patch("bot_suscripciones.is_admin", return_value=True)
-    @patch("bot_suscripciones.save_admin_chat_id")
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.save_admin_chat_id")
     async def test_admin_path(self, mock_save, mock_is_admin):
         """Admin manda texto → se registra chat_id."""
-        from bot_suscripciones import detectar_mail
+        from informativo_raw.publisher.bot_suscripciones import detectar_mail
 
         update = _make_update(text="hola admin")
         context = _make_context()
@@ -132,10 +132,10 @@ class TestDetectarMail:
         mock_save.assert_called_once()
         update.message.reply_text.assert_awaited_once()
 
-    @patch("bot_suscripciones.is_admin", return_value=False)
-    @patch("bot_suscripciones.check_rate_limit", return_value=True)
-    @patch("bot_suscripciones.register_attempt")
-    @patch("bot_suscripciones.get_suscriptor_por_user_id", return_value=None)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=False)
+    @patch("informativo_raw.publisher.bot_suscripciones.check_rate_limit", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.register_attempt")
+    @patch("informativo_raw.publisher.bot_suscripciones.get_suscriptor_por_user_id", return_value=None)
     async def test_registro_mail_exitoso(
         self,
         mock_get_sus,
@@ -144,7 +144,7 @@ class TestDetectarMail:
         mock_is_admin,
     ):
         """Usuario manda un mail valido → se guarda en user_data, pide comprobante."""
-        from bot_suscripciones import detectar_mail
+        from informativo_raw.publisher.bot_suscripciones import detectar_mail
 
         update = _make_update(text="usuario@ejemplo.com", user_id=111)
         context = _make_context()
@@ -157,11 +157,11 @@ class TestDetectarMail:
         reply = update.message.reply_text.call_args[0][0]
         assert "comprobante" in reply.lower()
 
-    @patch("bot_suscripciones.is_admin", return_value=False)
-    @patch("bot_suscripciones.check_rate_limit", return_value=False)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=False)
+    @patch("informativo_raw.publisher.bot_suscripciones.check_rate_limit", return_value=False)
     async def test_rate_limited(self, mock_ratelimit, mock_is_admin):
         """Rate limit activo → mensaje de espera."""
-        from bot_suscripciones import detectar_mail
+        from informativo_raw.publisher.bot_suscripciones import detectar_mail
 
         update = _make_update(text="usuario@ejemplo.com")
         context = _make_context()
@@ -171,13 +171,13 @@ class TestDetectarMail:
         reply = update.message.reply_text.call_args[0][0]
         assert "Esperá" in reply
 
-    @patch("bot_suscripciones.is_admin", return_value=False)
-    @patch("bot_suscripciones.check_rate_limit", return_value=True)
-    @patch("bot_suscripciones.register_attempt")
-    @patch("bot_suscripciones.get_suscriptor_por_user_id")
-    @patch("bot_suscripciones.es_frase_magica", return_value=True)
-    @patch("bot_suscripciones.set_esperando_confirmacion")
-    @patch("bot_suscripciones._notify_admin_async", new_callable=AsyncMock)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=False)
+    @patch("informativo_raw.publisher.bot_suscripciones.check_rate_limit", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.register_attempt")
+    @patch("informativo_raw.publisher.bot_suscripciones.get_suscriptor_por_user_id")
+    @patch("informativo_raw.publisher.bot_suscripciones.es_frase_magica", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.set_esperando_confirmacion")
+    @patch("informativo_raw.publisher.bot_suscripciones._notify_admin_async", new_callable=AsyncMock)
     async def test_tier5_frase_magica(
         self,
         mock_notify,
@@ -189,7 +189,7 @@ class TestDetectarMail:
         mock_is_admin,
     ):
         """Tier 5: usuario manda frase magica → pasa filtro."""
-        from bot_suscripciones import detectar_mail
+        from informativo_raw.publisher.bot_suscripciones import detectar_mail
 
         # Simular suscriptor existente en tier 5
         mock_get_sus.return_value = (1, "usr@e.com", "pendiente_activacion", 2000, True)
@@ -206,12 +206,12 @@ class TestDetectarMail:
 class TestRecibirComprobante:
     """Tests para recibir_comprobante() — MessageHandler de photo/document."""
 
-    @patch("bot_suscripciones.is_admin", return_value=False)
-    @patch("bot_suscripciones.check_rate_limit", return_value=True)
-    @patch("bot_suscripciones.register_attempt")
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=False)
+    @patch("informativo_raw.publisher.bot_suscripciones.check_rate_limit", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.register_attempt")
     async def test_sin_email(self, mock_register, mock_ratelimit, mock_is_admin):
         """Usuario manda foto sin haber registrado mail → pide mail primero."""
-        from bot_suscripciones import recibir_comprobante
+        from informativo_raw.publisher.bot_suscripciones import recibir_comprobante
 
         update = _make_update(photo=True)
         context = _make_context()
@@ -222,11 +222,11 @@ class TestRecibirComprobante:
         reply = update.message.reply_text.call_args[0][0]
         assert "mail" in reply.lower()
 
-    @patch("bot_suscripciones.is_admin", return_value=True)
-    @patch("bot_suscripciones.save_admin_chat_id")
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.save_admin_chat_id")
     async def test_admin_path(self, mock_save, mock_is_admin):
         """Admin manda foto → mensaje corto."""
-        from bot_suscripciones import recibir_comprobante
+        from informativo_raw.publisher.bot_suscripciones import recibir_comprobante
 
         update = _make_update(photo=True)
         context = _make_context()
@@ -235,12 +235,12 @@ class TestRecibirComprobante:
         mock_save.assert_called_once()
         update.message.reply_text.assert_awaited_once()
 
-    @patch("bot_suscripciones.is_admin", return_value=False)
-    @patch("bot_suscripciones.check_rate_limit", return_value=True)
-    @patch("bot_suscripciones.register_attempt")
-    @patch("bot_suscripciones.guardar_suscriptor", return_value=42)
-    @patch("bot_suscripciones.load_admin_chat_id", return_value=888)
-    @patch("bot_suscripciones.STALE_SENTINEL_FILE", "/tmp/test_stale")
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=False)
+    @patch("informativo_raw.publisher.bot_suscripciones.check_rate_limit", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.register_attempt")
+    @patch("informativo_raw.publisher.bot_suscripciones.guardar_suscriptor", return_value=42)
+    @patch("informativo_raw.publisher.bot_suscripciones.load_admin_chat_id", return_value=888)
+    @patch("informativo_raw.publisher.bot_suscripciones.STALE_SENTINEL_FILE", "/tmp/test_stale")
     @patch("os.path.exists", return_value=True)
     @patch("os.remove")
     @patch("builtins.open", new_callable=mock_open, read_data=b"fake")
@@ -256,7 +256,7 @@ class TestRecibirComprobante:
         mock_is_admin,
     ):
         """Usuario manda foto del comprobante → guarda, notifica admin."""
-        from bot_suscripciones import recibir_comprobante
+        from informativo_raw.publisher.bot_suscripciones import recibir_comprobante
 
         update = _make_update(photo=True, user_id=111)
         context = _make_context()
@@ -277,15 +277,15 @@ class TestActivar:
     # (id, telegram_user_id, telegram_username, mail, estado, monto, esperando_confirmacion)
     _SUSCRIPTOR_ROW = (1, 111, "@usr", "usr@e.com", "pendiente", 2600, 0)
 
-    @patch("bot_suscripciones.is_admin", return_value=True)
-    @patch("bot_suscripciones.activar_suscriptor")
-    @patch("bot_suscripciones.actualizar_monto")
-    @patch("bot_suscripciones.get_suscriptor_por_id", return_value=_SUSCRIPTOR_ROW)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.activar_suscriptor")
+    @patch("informativo_raw.publisher.bot_suscripciones.actualizar_monto")
+    @patch("informativo_raw.publisher.bot_suscripciones.get_suscriptor_por_id", return_value=_SUSCRIPTOR_ROW)
     async def test_activar_sin_monto(
         self, mock_get, mock_actualizar, mock_activar, mock_is_admin
     ):
         """Admin activa sin monto → default 2600."""
-        from bot_suscripciones import activar
+        from informativo_raw.publisher.bot_suscripciones import activar
 
         update = _make_update(text="/activar 1")
         context = _make_context()
@@ -297,15 +297,15 @@ class TestActivar:
         reply = update.message.reply_text.call_args[0][0]
         assert "activado" in reply.lower()
 
-    @patch("bot_suscripciones.is_admin", return_value=True)
-    @patch("bot_suscripciones.activar_suscriptor")
-    @patch("bot_suscripciones.actualizar_monto")
-    @patch("bot_suscripciones.get_suscriptor_por_id", return_value=_SUSCRIPTOR_ROW)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.activar_suscriptor")
+    @patch("informativo_raw.publisher.bot_suscripciones.actualizar_monto")
+    @patch("informativo_raw.publisher.bot_suscripciones.get_suscriptor_por_id", return_value=_SUSCRIPTOR_ROW)
     async def test_activar_con_monto(
         self, mock_get, mock_actualizar, mock_activar, mock_is_admin
     ):
         """Admin activa con monto custom."""
-        from bot_suscripciones import activar
+        from informativo_raw.publisher.bot_suscripciones import activar
 
         update = _make_update(text="/activar 1 1500")
         context = _make_context()
@@ -316,10 +316,10 @@ class TestActivar:
         reply = update.message.reply_text.call_args[0][0]
         assert "1500" in reply
 
-    @patch("bot_suscripciones.is_admin", return_value=False)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=False)
     async def test_no_admin(self, mock_is_admin):
         """Usuario no admin recibe mensaje de 'no tenés permiso'."""
-        from bot_suscripciones import activar
+        from informativo_raw.publisher.bot_suscripciones import activar
 
         update = _make_update(text="/activar 1")
         context = _make_context()
@@ -335,17 +335,17 @@ class TestRechazar:
 
     _SUSCRIPTOR_ROW = (1, 111, "@usr", "usr@e.com", "pendiente", 100, 0)
 
-    @patch("bot_suscripciones.is_admin", return_value=True)
-    @patch("bot_suscripciones.rechazar_suscriptor")
-    @patch("bot_suscripciones.actualizar_monto")
-    @patch("bot_suscripciones.get_suscriptor_por_id", return_value=_SUSCRIPTOR_ROW)
-    @patch("bot_suscripciones.get_tier_message", return_value="Mensaje de rechazo")
-    @patch("bot_suscripciones.get_tier", return_value=1)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.rechazar_suscriptor")
+    @patch("informativo_raw.publisher.bot_suscripciones.actualizar_monto")
+    @patch("informativo_raw.publisher.bot_suscripciones.get_suscriptor_por_id", return_value=_SUSCRIPTOR_ROW)
+    @patch("informativo_raw.publisher.bot_suscripciones.get_tier_message", return_value="Mensaje de rechazo")
+    @patch("informativo_raw.publisher.bot_suscripciones.get_tier", return_value=1)
     async def test_rechazo_tier1(
         self, mock_tier, mock_msg, mock_get, mock_actualizar, mock_rechazar, mock_is_admin
     ):
         """Admin rechaza monto $100 → tier 1, mensaje filoso."""
-        from bot_suscripciones import rechazar
+        from informativo_raw.publisher.bot_suscripciones import rechazar
 
         update = _make_update(text="/rechazar 1 100")
         context = _make_context()
@@ -356,10 +356,10 @@ class TestRechazar:
         update.message.reply_text.assert_awaited_once()
         assert mock_msg.call_args[0][0] == 1
 
-    @patch("bot_suscripciones.is_admin", return_value=False)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=False)
     async def test_no_admin(self, mock_is_admin):
         """Usuario no admin recibe mensaje de 'no tenés permiso'."""
-        from bot_suscripciones import rechazar
+        from informativo_raw.publisher.bot_suscripciones import rechazar
 
         update = _make_update(text="/rechazar 1 100")
         context = _make_context()
@@ -383,12 +383,12 @@ class TestListar:
         mock_cur = MagicMock()
         mock_cur.fetchall.return_value = rows
         mock_conn.execute.return_value = mock_cur
-        return patch("bot_suscripciones.sqlite3.connect", return_value=mock_conn)
+        return patch("informativo_raw.publisher.bot_suscripciones.sqlite3.connect", return_value=mock_conn)
 
-    @patch("bot_suscripciones.is_admin", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=True)
     async def test_listar_con_suscriptores(self, mock_is_admin):
         """Admin lista suscriptores activos."""
-        from bot_suscripciones import listar
+        from informativo_raw.publisher.bot_suscripciones import listar
 
         rows = [
             (1, "@user1", "a@b.com", "activo", 2600, "2026-06-01"),
@@ -407,10 +407,10 @@ class TestListar:
         assert "✅" in reply  # emoji para activo
         assert "⏳" in reply  # emoji para pendiente_activacion
 
-    @patch("bot_suscripciones.is_admin", return_value=True)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=True)
     async def test_listar_vacio(self, mock_is_admin):
         """Admin lista sin suscriptores."""
-        from bot_suscripciones import listar
+        from informativo_raw.publisher.bot_suscripciones import listar
 
         with self._mock_db_rows([]):
             update = _make_update(text="/listar")
@@ -421,10 +421,10 @@ class TestListar:
         reply = update.message.reply_text.call_args[0][0]
         assert "no hay" in reply.lower()
 
-    @patch("bot_suscripciones.is_admin", return_value=False)
+    @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=False)
     async def test_no_admin(self, mock_is_admin):
         """Usuario no admin → no responde."""
-        from bot_suscripciones import listar
+        from informativo_raw.publisher.bot_suscripciones import listar
 
         update = _make_update(text="/listar")
         context = _make_context()

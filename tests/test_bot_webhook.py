@@ -18,7 +18,7 @@ except ImportError:
 # Solo importar bot_webhook si fastapi está disponible (evita ModuleNotFoundError
 # irrecuperable antes de que skipif pueda actuar)
 if HAS_FASTAPI:
-    import bot_webhook  # noqa: F811
+    import informativo_raw.publisher.bot_webhook as bot_webhook  # noqa: F811
 
 
 @pytest.mark.skipif(not HAS_FASTAPI, reason="fastapi no instalado")
@@ -37,13 +37,13 @@ class TestWebhookApp:
 
 @pytest.mark.skipif(not HAS_FASTAPI, reason="fastapi no instalado")
 class TestTokenLoading:
-    @patch("bot_webhook.os.environ.get", return_value=None)
+    @patch("informativo_raw.publisher.bot_webhook.os.environ.get", return_value=None)
     def test_load_token_missing_raises(self, mock_get):
         """Sin TELEGRAM_TOKEN, load_token() lanza RuntimeError."""
         with pytest.raises(RuntimeError, match="TELEGRAM_TOKEN no configurado"):
             bot_webhook.load_token()
 
-    @patch("bot_webhook.os.environ.get", return_value="env_token_abc")
+    @patch("informativo_raw.publisher.bot_webhook.os.environ.get", return_value="env_token_abc")
     def test_load_token_from_env(self, mock_environ):
         """TELEGRAM_TOKEN env var tiene prioridad."""
         token = bot_webhook.load_token()

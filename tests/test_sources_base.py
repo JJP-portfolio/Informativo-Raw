@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import time
 import pytest
 
-from sources.base import (
+from informativo_raw.sources.base import (
     register_source,
     get_source_class,
     get_backoff_wait,

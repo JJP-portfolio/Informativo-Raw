@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 import pytest
 import requests
 
-from publish import (
+from informativo_raw.publisher.publish import (
     format_date_es,
     split_message,
     validar_pasquin,
@@ -122,7 +122,7 @@ class TestSendTelegram:
 
 
 class TestGitPush:
-    @patch("publish.subprocess.run")
+    @patch("informativo_raw.publisher.publish.subprocess.run")
     def test_git_push_sin_cambios(self, mock_run):
         """Sin cambios, no hace commit."""
         def side_effect(cmd, **kwargs):
@@ -134,7 +134,7 @@ class TestGitPush:
             return m
         mock_run.side_effect = side_effect
 
-        from publish import git_push
+        from informativo_raw.publisher.publish import git_push
         git_push()
         calls = [c[0][0] for c in mock_run.call_args_list]
         assert any("add" in c for c in calls)
@@ -143,7 +143,7 @@ class TestGitPush:
         commit_calls = [c for c in calls if "commit" in c]
         assert len(commit_calls) == 0
 
-    @patch("publish.subprocess.run")
+    @patch("informativo_raw.publisher.publish.subprocess.run")
     def test_git_push_con_cambios(self, mock_run):
         """Con cambios, hace commit y push."""
         def side_effect(cmd, **kwargs):
@@ -155,13 +155,13 @@ class TestGitPush:
             return m
         mock_run.side_effect = side_effect
 
-        from publish import git_push
+        from informativo_raw.publisher.publish import git_push
         git_push()
         calls = [c[0][0] for c in mock_run.call_args_list]
         assert any("commit" in c for c in calls)
         assert any("push" in c for c in calls)
 
-    @patch("publish.subprocess.run")
+    @patch("informativo_raw.publisher.publish.subprocess.run")
     def test_git_add_paths(self, mock_run):
         """git_add usa paths explícitos."""
         def side_effect(cmd, **kwargs):
@@ -170,11 +170,10 @@ class TestGitPush:
             return m
         mock_run.side_effect = side_effect
 
-        from publish import git_push
+        from informativo_raw.publisher.publish import git_push
         git_push()
         add_call = [c for c in mock_run.call_args_list if "add" in c[0][0]]
         assert len(add_call) > 0
         add_args = add_call[0][0][0]
-        assert "publisher/" in add_args
-        assert "publisher/docs/" in add_args
+        assert "docs/" in add_args
         assert "-A" not in add_args

@@ -24,9 +24,9 @@ sys.path.insert(0, current_dir)
 sys.path.insert(0, project_root)
 
 from fastapi.testclient import TestClient
-from api import app
-from config import DB_PATH
-from storage.sqlite_store import SqliteStore # Needed for mocking
+from informativo_raw.api import app
+from informativo_raw.config import DB_PATH
+from informativo_raw.storage.sqlite_store import SqliteStore # Needed for mocking
 
 
 # --- Mocking Setup ---
@@ -103,8 +103,11 @@ def mock_sqlite_store(monkeypatch):
     mock_store_instance.get_articles.side_effect = custom_get_articles
     mock_store_instance.count.side_effect = lambda source: len([a for a in mock_articles if source is None or a["source"] == source])
 
-    import api as api_module
-    monkeypatch.setattr('api.SqliteStore', MagicMock(return_value=mock_store_instance))
+    import informativo_raw.api as api_module
+    monkeypatch.setattr(
+        'informativo_raw.api.SqliteStore',
+        MagicMock(return_value=mock_store_instance),
+    )
     api_module.store = mock_store_instance
     return mock_store_instance
 

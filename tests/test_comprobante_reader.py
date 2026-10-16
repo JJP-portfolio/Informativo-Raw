@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 import pytest
 import importlib
-import comprobante_reader
+import informativo_raw.publisher.comprobante_reader as comprobante_reader
 
 
 @pytest.fixture
@@ -17,7 +17,7 @@ def patch_monto_deps():
     with patch.object(comprobante_reader, "HAS_TESSERACT", True), \
          patch.object(comprobante_reader, "HAS_PIL", True), \
          patch.object(comprobante_reader, "_preprocess") as mock_prep, \
-         patch("comprobante_reader.pytesseract", create=True) as mock_tess:
+         patch("informativo_raw.publisher.comprobante_reader.pytesseract", create=True) as mock_tess:
         yield mock_prep, mock_tess
 
 
@@ -27,7 +27,7 @@ def patch_monto_deps():
 
 
 class TestPreprocess:
-    @patch("comprobante_reader.Image")
+    @patch("informativo_raw.publisher.comprobante_reader.Image")
     def test_convierte_grises(self, mock_image):
         mock_img = MagicMock()
         mock_image.open.return_value = mock_img
@@ -36,7 +36,7 @@ class TestPreprocess:
         assert result is not None
         mock_img.convert.assert_called_with("L")
 
-    @patch("comprobante_reader.Image")
+    @patch("informativo_raw.publisher.comprobante_reader.Image")
     def test_aplica_threshold(self, mock_image):
         mock_img = MagicMock()
         mock_image.open.return_value = mock_img

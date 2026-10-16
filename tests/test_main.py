@@ -12,12 +12,12 @@ class TestDebeScrapear:
 
     def _set_contador(self, valor: int):
         """Escribe el contador persistente (reemplaza main._cycle_counter)."""
-        import main
+        import informativo_raw.main as main
         main._escribir_contador(valor)
 
     def test_cables_siempre(self):
         """Frecuencia 1 → siempre se scrapea."""
-        from main import _debe_scrapear
+        from informativo_raw.main import _debe_scrapear
         for ciclo in range(10):
             self._set_contador(ciclo)
             assert _debe_scrapear("AP") is True
@@ -25,7 +25,7 @@ class TestDebeScrapear:
 
     def test_comunitarias_cada_dos(self):
         """Frecuencia 2 → pares."""
-        from main import _debe_scrapear
+        from informativo_raw.main import _debe_scrapear
         for ciclo in range(10):
             self._set_contador(ciclo)
             esperado = (ciclo % 2 == 0)
@@ -33,7 +33,7 @@ class TestDebeScrapear:
 
     def test_zonawest_cada_tres(self):
         """Frecuencia 3 → múltiplos de 3."""
-        from main import _debe_scrapear
+        from informativo_raw.main import _debe_scrapear
         for ciclo in range(12):
             self._set_contador(ciclo)
             esperado = (ciclo % 3 == 0)
@@ -41,7 +41,7 @@ class TestDebeScrapear:
 
     def test_secundarias_cada_cuatro(self):
         """Frecuencia 4 → múltiplos de 4."""
-        from main import _debe_scrapear
+        from informativo_raw.main import _debe_scrapear
         for ciclo in range(12):
             self._set_contador(ciclo)
             esperado = (ciclo % 4 == 0)
@@ -49,7 +49,7 @@ class TestDebeScrapear:
 
     def test_desconocidas_default(self):
         """Fuente desconocida usa tier default (4)."""
-        from main import _debe_scrapear
+        from informativo_raw.main import _debe_scrapear
         self._set_contador(0)
         assert _debe_scrapear("UNKNOWN") is True  # ciclo 0: % 4 = 0
         self._set_contador(1)
@@ -59,11 +59,11 @@ class TestDebeScrapear:
 class TestProcesarFuente:
     """Tests para _procesar_fuente en worker thread."""
 
-    @patch("main.get_source_instance")
+    @patch("informativo_raw.main.get_source_instance")
     def test_exitosa(self, mock_get_source):
         """Fuente exitosa guarda artículos."""
-        from main import _procesar_fuente
-        from config import SOURCES
+        from informativo_raw.main import _procesar_fuente
+        from informativo_raw.config import SOURCES
 
         mock_scraper = MagicMock()
         mock_scraper.scrape_with_backoff.return_value = [
@@ -82,11 +82,11 @@ class TestProcesarFuente:
         assert len(resultado["articles"]) == 2
         mock_store.save_many.assert_called_once()
 
-    @patch("main.get_source_instance")
+    @patch("informativo_raw.main.get_source_instance")
     def test_sin_articulos(self, mock_get_source):
         """Fuente que no devuelve artículos no guarda nada."""
-        from main import _procesar_fuente
-        from config import SOURCES
+        from informativo_raw.main import _procesar_fuente
+        from informativo_raw.config import SOURCES
 
         mock_scraper = MagicMock()
         mock_scraper.scrape_with_backoff.return_value = []
@@ -99,11 +99,11 @@ class TestProcesarFuente:
         assert resultado["error"] is None
         mock_store.save_many.assert_not_called()
 
-    @patch("main.get_source_instance")
+    @patch("informativo_raw.main.get_source_instance")
     def test_error_en_scraper(self, mock_get_source):
         """Error en scrape capturado y reportado."""
-        from main import _procesar_fuente
-        from config import SOURCES
+        from informativo_raw.main import _procesar_fuente
+        from informativo_raw.config import SOURCES
 
         mock_scraper = MagicMock()
         mock_scraper.scrape_with_backoff.side_effect = RuntimeError("Timeout")
@@ -116,11 +116,11 @@ class TestProcesarFuente:
         assert resultado["error"] is not None
         assert "Timeout" in resultado["error"]
 
-    @patch("main.get_source_instance")
+    @patch("informativo_raw.main.get_source_instance")
     def test_clasificacion_habilitada(self, mock_get_source):
         """Con ENABLE_CLASSIFIER=True, cada artículo se clasifica."""
-        from main import _procesar_fuente
-        from config import SOURCES
+        from informativo_raw.main import _procesar_fuente
+        from informativo_raw.config import SOURCES
 
         mock_scraper = MagicMock()
         mock_scraper.scrape_with_backoff.return_value = [
@@ -131,18 +131,18 @@ class TestProcesarFuente:
         mock_store = MagicMock()
         mock_store.save_many.return_value = (1, 0)
 
-        with patch("main.ENABLE_CLASSIFIER", True), \
-             patch("main.classify_article") as mock_cls:
+        with patch("informativo_raw.main.ENABLE_CLASSIFIER", True), \
+             patch("informativo_raw.main.classify_article") as mock_cls:
             mock_cls.return_value = '{"topic": "POL", "geo": "AR"}'
             resultado = _procesar_fuente("TEST", SOURCES["NA"], mock_store)
             assert resultado["saved"] == 1
             mock_cls.assert_called_once()
 
-    @patch("main.get_source_instance")
+    @patch("informativo_raw.main.get_source_instance")
     def test_chequeado_guarda_factchecks(self, mock_get_source):
         """CHEQUEADO extrae fact-checks de artículos."""
-        from main import _procesar_fuente
-        from config import SOURCES
+        from informativo_raw.main import _procesar_fuente
+        from informativo_raw.config import SOURCES
 
         mock_scraper = MagicMock()
         mock_scraper.scrape_with_backoff.return_value = [
@@ -155,17 +155,17 @@ class TestProcesarFuente:
         mock_store.save_many.return_value = (1, 0)
         mock_store.save_factcheck.return_value = True
 
-        with patch("main.ENABLE_CLASSIFIER", False):
+        with patch("informativo_raw.main.ENABLE_CLASSIFIER", False):
             resultado = _procesar_fuente("CHEQUEADO", SOURCES["NA"], mock_store)
         assert resultado["saved"] == 1
         assert resultado["fc_saved"] == 1
         mock_store.save_factcheck.assert_called_once()
 
-    @patch("main.get_source_instance")
+    @patch("informativo_raw.main.get_source_instance")
     def test_chequeado_sin_factcheck(self, mock_get_source):
         """CHEQUEADO sin claim/verdict no guarda fact-check."""
-        from main import _procesar_fuente
-        from config import SOURCES
+        from informativo_raw.main import _procesar_fuente
+        from informativo_raw.config import SOURCES
 
         mock_scraper = MagicMock()
         mock_scraper.scrape_with_backoff.return_value = [
@@ -177,17 +177,17 @@ class TestProcesarFuente:
         mock_store = MagicMock()
         mock_store.save_many.return_value = (1, 0)
 
-        with patch("main.ENABLE_CLASSIFIER", False):
+        with patch("informativo_raw.main.ENABLE_CLASSIFIER", False):
             resultado = _procesar_fuente("CHEQUEADO", SOURCES["NA"], mock_store)
         assert resultado["saved"] == 1
         assert resultado["fc_saved"] == 0
         mock_store.save_factcheck.assert_not_called()
 
-    @patch("main.get_source_instance")
+    @patch("informativo_raw.main.get_source_instance")
     def test_clasificador_desactivado(self, mock_get_source):
         """Con ENABLE_CLASSIFIER=False, no se clasifica."""
-        from main import _procesar_fuente
-        from config import SOURCES
+        from informativo_raw.main import _procesar_fuente
+        from informativo_raw.config import SOURCES
 
         mock_scraper = MagicMock()
         mock_scraper.scrape_with_backoff.return_value = [
@@ -198,17 +198,17 @@ class TestProcesarFuente:
         mock_store = MagicMock()
         mock_store.save_many.return_value = (1, 0)
 
-        with patch("main.ENABLE_CLASSIFIER", False), \
-             patch("main.classify_article") as mock_cls:
+        with patch("informativo_raw.main.ENABLE_CLASSIFIER", False), \
+             patch("informativo_raw.main.classify_article") as mock_cls:
             resultado = _procesar_fuente("TEST", SOURCES["NA"], mock_store)
             assert resultado["saved"] == 1
             mock_cls.assert_not_called()
 
-    @patch("main.get_source_instance")
+    @patch("informativo_raw.main.get_source_instance")
     def test_error_en_save_many(self, mock_get_source):
         """Error en store.save_many se captura."""
-        from main import _procesar_fuente
-        from config import SOURCES
+        from informativo_raw.main import _procesar_fuente
+        from informativo_raw.config import SOURCES
 
         mock_scraper = MagicMock()
         mock_scraper.scrape_with_backoff.return_value = [
@@ -219,7 +219,7 @@ class TestProcesarFuente:
         mock_store = MagicMock()
         mock_store.save_many.side_effect = ValueError("DB constraint")
 
-        with patch("main.ENABLE_CLASSIFIER", False):
+        with patch("informativo_raw.main.ENABLE_CLASSIFIER", False):
             resultado = _procesar_fuente("TEST", SOURCES["NA"], mock_store)
         assert resultado["error"] is not None
         assert "DB constraint" in resultado["error"]
@@ -228,10 +228,10 @@ class TestProcesarFuente:
 class TestGetSourceInstance:
     """Tests para get_source_instance()."""
 
-    @patch("main.get_source_class")
+    @patch("informativo_raw.main.get_source_class")
     def test_retorna_instancia(self, mock_get_class):
         """get_source_instance crea y retorna un scraper."""
-        from main import get_source_instance
+        from informativo_raw.main import get_source_instance
 
         mock_cls = MagicMock()
         mock_cls.return_value = "SCRAPER_INSTANCE"
@@ -242,15 +242,56 @@ class TestGetSourceInstance:
         mock_cls.assert_called_once_with("AP", {"name": "Test"})
 
 
+class TestSourceHealth:
+    """Tests para el reporte persistente de salud por fuente."""
+
+    def test_escribe_resultados_y_omitidas(self, tmp_path):
+        import json
+        import informativo_raw.main as main
+
+        health_path = tmp_path / "source_health.json"
+        with patch.object(main, "_SOURCE_HEALTH_PATH", str(health_path)), \
+             patch.object(main, "RUNTIME_DIR", str(tmp_path)):
+            main._escribir_salud_fuentes(
+                7,
+                {
+                    "AP": {
+                        "saved": 3,
+                        "skipped": 1,
+                        "fc_saved": 0,
+                        "error": None,
+                        "articles": [{"title": "A"}],
+                    },
+                    "EFE": {
+                        "saved": 0,
+                        "skipped": 0,
+                        "fc_saved": 0,
+                        "error": "403 Forbidden",
+                    },
+                },
+                [("RT", "pooling (ciclo 7 % 4 != 0)")],
+            )
+
+        payload = json.loads(health_path.read_text())
+        assert payload["cycle"] == 7
+        assert payload["sources"]["AP"]["status"] == "ok"
+        assert payload["sources"]["AP"]["saved"] == 3
+        assert payload["sources"]["EFE"]["status"] == "error"
+        assert payload["sources"]["RT"] == {
+            "status": "omitted",
+            "reason": "pooling (ciclo 7 % 4 != 0)",
+        }
+
+
 class TestRun:
     """Tests para run() — integración parcial."""
 
-    @patch("main.get_source_class")
-    @patch("main.SqliteStore")
-    @patch("main.ThreadPoolExecutor")
+    @patch("informativo_raw.main.get_source_class")
+    @patch("informativo_raw.main.SqliteStore")
+    @patch("informativo_raw.main.ThreadPoolExecutor")
     def test_run_ciclo_incrementa(self, mock_executor, mock_store, mock_get_class):
         """run() incrementa el contador de ciclo."""
-        import main
+        import informativo_raw.main as main
         main._escribir_contador(0)
         counter_before = main._leer_contador()
 
@@ -273,19 +314,19 @@ class TestRun:
 
         as_completed_mock = MagicMock(return_value=[])
 
-        with patch("main.SOURCES", test_sources), \
-             patch("main.as_completed", as_completed_mock):
+        with patch("informativo_raw.main.SOURCES", test_sources), \
+             patch("informativo_raw.main.as_completed", as_completed_mock):
             main.run()
 
         assert main._leer_contador() == counter_before + 1
 
-    @patch("main.get_source_class")
-    @patch("main.SqliteStore")
-    @patch("main.ThreadPoolExecutor")
+    @patch("informativo_raw.main.get_source_class")
+    @patch("informativo_raw.main.SqliteStore")
+    @patch("informativo_raw.main.ThreadPoolExecutor")
     def test_run_filtra_fuentes_inactivas(self, mock_executor, mock_store, mock_get_class):
         """Fuentes con status != 'active' se omiten."""
-        import main
-        from main import run
+        import informativo_raw.main as main
+        from informativo_raw.main import run
 
         main._escribir_contador(0)
 
@@ -311,8 +352,8 @@ class TestRun:
         mock_cls = MagicMock()
         mock_get_class.return_value = mock_cls
 
-        with patch("main.SOURCES", test_sources), \
-             patch("main.as_completed", return_value=[]):
+        with patch("informativo_raw.main.SOURCES", test_sources), \
+             patch("informativo_raw.main.as_completed", return_value=[]):
             run()
 
         submitted_keys = [
@@ -321,13 +362,13 @@ class TestRun:
         assert "AP" in submitted_keys, f"Submit llamado con: {submitted_keys}"
         assert "RT" not in submitted_keys, f"RT (inactiva) no debería estar: {submitted_keys}"
 
-    @patch("main.get_source_class")
-    @patch("main.SqliteStore")
-    @patch("main.ThreadPoolExecutor")
+    @patch("informativo_raw.main.get_source_class")
+    @patch("informativo_raw.main.SqliteStore")
+    @patch("informativo_raw.main.ThreadPoolExecutor")
     def test_run_blindspot_detection(self, mock_executor, mock_store, mock_get_class):
         """run() ejecuta blindspot detection con artículos."""
-        import main
-        from main import run
+        import informativo_raw.main as main
+        from informativo_raw.main import run
 
         main._escribir_contador(0)
         test_sources = {
@@ -350,20 +391,20 @@ class TestRun:
         mock_instance.count.side_effect = [0, 2]  # antes y después
         mock_store.return_value = mock_instance
 
-        with patch("main.SOURCES", test_sources), \
-             patch("main.as_completed", return_value=[mock_fut]), \
-             patch("main.detectar_blindspots") as mock_bs:
+        with patch("informativo_raw.main.SOURCES", test_sources), \
+             patch("informativo_raw.main.as_completed", return_value=[mock_fut]), \
+             patch("informativo_raw.main.detectar_blindspots") as mock_bs:
             mock_bs.return_value = [{"fuente_alternativa": "ANRED", "titulo": "Tema ignorado"}]
             run()
             mock_bs.assert_called_once()
 
-    @patch("main.get_source_class")
-    @patch("main.SqliteStore")
-    @patch("main.ThreadPoolExecutor")
+    @patch("informativo_raw.main.get_source_class")
+    @patch("informativo_raw.main.SqliteStore")
+    @patch("informativo_raw.main.ThreadPoolExecutor")
     def test_run_worker_error(self, mock_executor, mock_store, mock_get_class):
         """Error en worker future se captura en run()."""
-        import main
-        from main import run
+        import informativo_raw.main as main
+        from informativo_raw.main import run
 
         main._escribir_contador(0)
         test_sources = {
@@ -381,17 +422,17 @@ class TestRun:
         mock_instance.count.return_value = 0
         mock_store.return_value = mock_instance
 
-        with patch("main.SOURCES", test_sources), \
-             patch("main.as_completed", return_value=[mock_fut]):
+        with patch("informativo_raw.main.SOURCES", test_sources), \
+             patch("informativo_raw.main.as_completed", return_value=[mock_fut]):
             run()  # no debe lanzar excepción
 
-    @patch("main.get_source_class")
-    @patch("main.SqliteStore")
-    @patch("main.ThreadPoolExecutor")
+    @patch("informativo_raw.main.get_source_class")
+    @patch("informativo_raw.main.SqliteStore")
+    @patch("informativo_raw.main.ThreadPoolExecutor")
     def test_run_pooling_skips_out_of_cycle(self, mock_executor, mock_store, mock_get_class):
         """Fuentes con frecuencia > 1 se omiten si el ciclo no corresponde."""
-        import main
-        from main import run
+        import informativo_raw.main as main
+        from informativo_raw.main import run
 
         main._escribir_contador(1)  # ciclo impar → frecuencias pares NO scrapean
 
@@ -414,8 +455,8 @@ class TestRun:
         mock_instance.count.return_value = 0
         mock_store.return_value = mock_instance
 
-        with patch("main.SOURCES", test_sources), \
-             patch("main.as_completed", return_value=[mock_fut]):
+        with patch("informativo_raw.main.SOURCES", test_sources), \
+             patch("informativo_raw.main.as_completed", return_value=[mock_fut]):
             run()
 
         # Solo AP (freq=1) se scrapea en ciclo 1

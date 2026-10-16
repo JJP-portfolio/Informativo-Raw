@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from unittest.mock import patch, MagicMock
-from fetch_sources import (
+from informativo_raw.publisher.fetch_sources import (
     extract_urls,
     extract_all_urls,
     fetch_page,
@@ -87,7 +87,7 @@ class TestFetchPage:
         assert result is not None
         assert "Contenido" in result
 
-    @patch("paywall_bypass.fetch_paywalled")
+    @patch("informativo_raw.publisher.paywall_bypass.fetch_paywalled")
     @patch("requests.get")
     def test_paywall_detection(self, mock_get, mock_bypass):
         """Páginas con indicadores de paywall devuelven None si bypass falla."""
@@ -102,7 +102,7 @@ class TestFetchPage:
         assert result is None
         mock_bypass.assert_called_once_with("https://example.com/paywall")
 
-    @patch("paywall_bypass.fetch_paywalled")
+    @patch("informativo_raw.publisher.paywall_bypass.fetch_paywalled")
     @patch("requests.get")
     def test_paywall_bypass_exitoso(self, mock_get, mock_bypass):
         """Si bypass funciona, devuelve HTML con el contenido del bypass."""

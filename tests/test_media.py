@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
-from media import (
+from informativo_raw.publisher.media import (
     download_image,
     ocr_image,
     process_tweet_images,
@@ -30,7 +30,7 @@ from media import (
 @pytest.fixture(autouse=True)
 def _clear_fxtwitter_cache():
     """Limpia el cache de fxtwitter antes de cada test."""
-    import fxtwitter
+    import informativo_raw.publisher.fxtwitter as fxtwitter
     fxtwitter._tweet_cache.clear()
     yield
 
@@ -106,14 +106,14 @@ class TestDownloadImage:
 class TestOcrImage:
     def test_ocr_image_success(self):
         """OCR exitoso devuelve texto."""
-        with patch("media.ocr", return_value="texto extraído") as mock_ocr:
+        with patch("informativo_raw.publisher.media.ocr", return_value="texto extraído") as mock_ocr:
             result = ocr_image("/fake/path.jpg")
         assert result == "texto extraído"
         mock_ocr.assert_called_once_with("/fake/path.jpg")
 
     def test_ocr_image_failure(self):
         """Falla de OCR devuelve None."""
-        with patch("media.ocr", return_value=None):
+        with patch("informativo_raw.publisher.media.ocr", return_value=None):
             result = ocr_image("/fake/path.jpg")
         assert result is None
 
@@ -132,8 +132,8 @@ class TestProcessTweetImages:
         def fake_download(url):
             return f"/tmp/{url.split('/')[-1]}"
 
-        with patch("media.download_image", side_effect=fake_download):
-            with patch("media.ocr_image", side_effect=["texto1", "texto2"]):
+        with patch("informativo_raw.publisher.media.download_image", side_effect=fake_download):
+            with patch("informativo_raw.publisher.media.ocr_image", side_effect=["texto1", "texto2"]):
                 result = process_tweet_images([
                     "https://example.com/img1.jpg",
                     "https://example.com/img2.jpg",
@@ -148,7 +148,7 @@ class TestProcessTweetImages:
 
     def test_all_downloads_fail(self):
         """Si todas las descargas fallan, devuelve string vacío."""
-        with patch("media.download_image", return_value=None):
+        with patch("informativo_raw.publisher.media.download_image", return_value=None):
             result = process_tweet_images(["https://example.com/img.jpg"])
         assert result == ""
 
@@ -160,9 +160,9 @@ class TestProcessTweetImages:
 class TestProcessVideo:
     def test_process_video_success(self):
         """Pipeline video → audio → whisper exitoso."""
-        with patch("media.download_video", return_value="/tmp/video.mp4"):
-            with patch("media.extract_audio", return_value="/tmp/audio.wav"):
-                with patch("media.transcribe_audio", return_value="transcripción del video"):
+        with patch("informativo_raw.publisher.media.download_video", return_value="/tmp/video.mp4"):
+            with patch("informativo_raw.publisher.media.extract_audio", return_value="/tmp/audio.wav"):
+                with patch("informativo_raw.publisher.media.transcribe_audio", return_value="transcripción del video"):
                     result = process_video("https://example.com/video.mp4")
 
         assert result == "transcripción del video"
@@ -201,14 +201,14 @@ class TestApiGet:
         mock_resp.__enter__.return_value = mock_resp
 
         with patch("urllib.request.urlopen", return_value=mock_resp):
-            from fxtwitter import fetch_tweet
+            from informativo_raw.publisher.fxtwitter import fetch_tweet
             result = fetch_tweet("123")
         assert result == {"code": 200, "status": {}}
 
     def test_api_get_failure(self):
         """Error de conexión devuelve None."""
         with patch("urllib.request.urlopen", side_effect=Exception("timeout")):
-            from fxtwitter import fetch_tweet
+            from informativo_raw.publisher.fxtwitter import fetch_tweet
             result = fetch_tweet("123")
         assert result is None
 
@@ -219,7 +219,7 @@ class TestApiGet:
         mock_resp.__enter__.return_value = mock_resp
 
         with patch("urllib.request.urlopen", return_value=mock_resp):
-            from fxtwitter import fetch_tweet
+            from informativo_raw.publisher.fxtwitter import fetch_tweet
             result = fetch_tweet("123")
         assert result is None
 
@@ -229,7 +229,7 @@ class TestApiGet:
 # ══════════════════════════════════════════════════════════
 
 class TestProcessLinkedTweet:
-    @patch("media._fetch_tweet")
+    @patch("informativo_raw.publisher.media._fetch_tweet")
     def test_text_only(self, mock_api):
         """Tweet sin multimedia devuelve texto."""
         mock_api.return_value = {
@@ -246,7 +246,7 @@ class TestProcessLinkedTweet:
         assert result["transcription"] is None
         assert result["ocr_text"] is None
 
-    @patch("media._fetch_tweet")
+    @patch("informativo_raw.publisher.media._fetch_tweet")
     def test_with_video(self, mock_api):
         """Tweet con video se transcribe."""
         mock_api.return_value = {
@@ -259,13 +259,13 @@ class TestProcessLinkedTweet:
                 }
             }
         }
-        with patch("media.process_video", return_value="texto del video"):
+        with patch("informativo_raw.publisher.media.process_video", return_value="texto del video"):
             result = process_linked_tweet("https://x.com/vlogger/status/456")
         assert result["text"] == "Video tweet"
         assert result["transcription"] == "texto del video"
         assert result["video_url"] == "https://video.twimg.com/video.mp4"
 
-    @patch("media._fetch_tweet")
+    @patch("informativo_raw.publisher.media._fetch_tweet")
     def test_with_images(self, mock_api):
         """Tweet con imágenes se procesa OCR."""
         mock_api.return_value = {
@@ -278,12 +278,12 @@ class TestProcessLinkedTweet:
                 }
             }
         }
-        with patch("media.process_tweet_images", return_value="texto ocr"):
+        with patch("informativo_raw.publisher.media.process_tweet_images", return_value="texto ocr"):
             result = process_linked_tweet("https://x.com/fotografo/status/789")
         assert result["text"] == "Image tweet"
         assert result["ocr_text"] == "texto ocr"
 
-    @patch("media._fetch_tweet")
+    @patch("informativo_raw.publisher.media._fetch_tweet")
     def test_api_fails(self, mock_api):
         """API devuelve error."""
         mock_api.return_value = None
@@ -304,7 +304,7 @@ class TestProcessLinkedTweet:
 # ══════════════════════════════════════════════════════════
 
 class TestProcessLinkedTweets:
-    @patch("media.process_linked_tweet")
+    @patch("informativo_raw.publisher.media.process_linked_tweet")
     def test_multiple_urls(self, mock_plt):
         """Múltiples URLs se procesan correctamente."""
         mock_plt.side_effect = [
@@ -345,8 +345,8 @@ class TestProcessLinkedTweets:
 # ══════════════════════════════════════════════════════════
 
 class TestProcessThreadMedia:
-    @patch("media.process_tweet_images", return_value="ocr text")
-    @patch("media.download_image", return_value="/tmp/img.jpg")
+    @patch("informativo_raw.publisher.media.process_tweet_images", return_value="ocr text")
+    @patch("informativo_raw.publisher.media.download_image", return_value="/tmp/img.jpg")
     def test_with_images(self, mock_dl, mock_ocr):
         """Thread con imágenes se procesa."""
         thread = [
@@ -357,7 +357,7 @@ class TestProcessThreadMedia:
         assert len(result["ocr_texts"]) == 2
         assert "ocr text" in result["ocr_texts"][0]
 
-    @patch("media.process_video", return_value="transcripción")
+    @patch("informativo_raw.publisher.media.process_video", return_value="transcripción")
     def test_with_videos(self, mock_vid):
         """Thread con videos se procesa."""
         thread = [

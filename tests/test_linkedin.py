@@ -11,7 +11,7 @@ LinkedInSource ahora:
 """
 import pytest
 from unittest.mock import Mock, patch, MagicMock, PropertyMock
-from sources.linkedin import LinkedInSource
+from informativo_raw.sources.linkedin import LinkedInSource
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────
@@ -77,14 +77,14 @@ class TestInit:
 # ── Tests de _check_playwright ─────────────────────────────────────────────
 
 class TestCheckPlaywright:
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     def test_playwright_installed(self, mock_check):
         """playwright instalado → True."""
-        from sources.linkedin import _check_playwright
+        from informativo_raw.sources.linkedin import _check_playwright
         # Forzar reload para que use el mock
         pass  # el patch se encarga
 
-    @patch("sources.linkedin._check_playwright", return_value=False)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=False)
     def test_playwright_not_installed(self, mock_check):
         """playwright no instalado → scrape() retorna []."""
         source = make_source()
@@ -95,7 +95,7 @@ class TestCheckPlaywright:
 # ── Tests de scrape exitoso ────────────────────────────────────────────────
 
 class TestScrape:
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     @patch.object(LinkedInSource, "_scrape_profile")
     def test_new_experience_creates_article(self, mock_scrape, mock_check):
         """Experiencia nueva → se genera artículo."""
@@ -117,7 +117,7 @@ class TestScrape:
         assert "Acme" in article["title"]
         assert article["category"] == "linkedin"
 
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     @patch.object(LinkedInSource, "_scrape_profile")
     def test_existing_experience_skipped(self, mock_scrape, mock_check):
         """Experiencia ya conocida → no se genera artículo."""
@@ -133,7 +133,7 @@ class TestScrape:
 
         assert results == []
 
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     @patch.object(LinkedInSource, "_scrape_profile")
     def test_mixed_experiences(self, mock_scrape, mock_check):
         """Solo experiencias nuevas generan artículos."""
@@ -151,7 +151,7 @@ class TestScrape:
         assert len(results) == 1
         assert "NewCorp" in results[0]["title"]
 
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     @patch.object(LinkedInSource, "_scrape_profile")
     def test_multiple_profiles(self, mock_scrape, mock_check):
         """Varios perfiles generan artículos de cada uno."""
@@ -175,7 +175,7 @@ class TestScrape:
         assert any("User One" in t for t in titles)
         assert any("User Two" in t for t in titles)
 
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     @patch.object(LinkedInSource, "_scrape_profile")
     def test_scrape_no_experiences(self, mock_scrape, mock_check):
         """Perfil sin experiencias → no se genera artículo."""
@@ -184,7 +184,7 @@ class TestScrape:
         results = source.scrape()
         assert results == []
 
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     @patch.object(LinkedInSource, "_scrape_profile")
     def test_saves_new_experience(self, mock_scrape, mock_check):
         """Experiencia nueva se guarda en profile_history."""
@@ -211,8 +211,8 @@ class TestScrape:
 # ── Tests de _scrape_profile ────────────────────────────────────────────────
 
 class TestScrapeProfile:
-    @patch("sources.linkedin._check_playwright", return_value=True)
-    @patch("sources.linkedin.LinkedInSource._ensure_auth_context")
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin.LinkedInSource._ensure_auth_context")
     def test_profile_timeout(self, mock_auth, mock_check):
         """Timeout → retorna None."""
         from playwright.sync_api import TimeoutError
@@ -227,8 +227,8 @@ class TestScrapeProfile:
         result = source._scrape_profile("https://linkedin.com/in/test")
         assert result is None
 
-    @patch("sources.linkedin._check_playwright", return_value=True)
-    @patch("sources.linkedin.LinkedInSource._ensure_auth_context")
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin.LinkedInSource._ensure_auth_context")
     def test_profile_login_wall(self, mock_auth, mock_check):
         """Redirección a login → retorna None."""
         mock_page = MagicMock()
@@ -267,7 +267,7 @@ class TestNormalize:
 # ── Tests de edge cases ─────────────────────────────────────────────────────
 
 class TestEdgeCases:
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     @patch.object(LinkedInSource, "_scrape_profile")
     def test_profile_returns_none(self, mock_scrape, mock_check):
         """Perfil que devuelve None se salta."""
@@ -276,7 +276,7 @@ class TestEdgeCases:
         results = source.scrape()
         assert results == []
 
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     @patch.object(LinkedInSource, "_scrape_profile")
     def test_exception_in_get_known(self, mock_scrape, mock_check):
         """Error al obtener experiences conocidas no detiene el flujo."""
@@ -301,31 +301,31 @@ class TestEdgeCases:
 # ── Tests de linkedin_login helper ──────────────────────────────────────────
 
 class TestLoginHelper:
-    @patch("sources.linkedin._check_playwright", return_value=False)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=False)
     def test_login_no_playwright(self, mock_check):
         """Sin playwright, login muestra mensaje y retorna None."""
-        from sources.linkedin import linkedin_login
+        from informativo_raw.sources.linkedin import linkedin_login
         result = linkedin_login()
         assert result is None
 
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     def test_login_no_credentials(self, mock_check):
         """Sin credenciales, login muestra mensaje y retorna."""
         # Aseguramos que no haya credenciales
         with patch.dict("os.environ", {}, clear=True):
-            from sources.linkedin import linkedin_login
+            from informativo_raw.sources.linkedin import linkedin_login
             result = linkedin_login()
             assert result is None
 
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     def test_login_missing_password(self, mock_check):
         """Solo USER sin PASS → mensaje."""
         with patch.dict("os.environ", {"LINKEDIN_USER": "test"}, clear=True):
-            from sources.linkedin import linkedin_login
+            from informativo_raw.sources.linkedin import linkedin_login
             result = linkedin_login()
             assert result is None
 
-    @patch("sources.linkedin._check_playwright", return_value=True)
+    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     @patch("builtins.input", return_value="")
     @patch("playwright.sync_api.sync_playwright")
     def test_login_success_path(self, mock_pw, mock_input, mock_check):
@@ -334,7 +334,7 @@ class TestLoginHelper:
             "LINKEDIN_USER": "test@test.com",
             "LINKEDIN_PASS": "secret123",
         }, clear=True):
-            from sources.linkedin import linkedin_login
+            from informativo_raw.sources.linkedin import linkedin_login
             # mock de playwright context
             mock_context = MagicMock()
             mock_page = MagicMock()

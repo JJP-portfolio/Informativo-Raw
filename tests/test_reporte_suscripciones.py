@@ -6,7 +6,7 @@ import tempfile
 
 import pytest
 
-from publisher.reporte_suscripciones import conectar, reporte, formato_texto
+from informativo_raw.publisher.reporte_suscripciones import conectar, reporte, formato_texto
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ def db_con_varios(db_empty):
 
 class TestReporte:
     def test_vacio(self, db_empty, monkeypatch):
-        monkeypatch.setattr("publisher.reporte_suscripciones.DB_PATH", db_empty)
+        monkeypatch.setattr("informativo_raw.publisher.reporte_suscripciones.DB_PATH", db_empty)
         conn = conectar()
         data = reporte(conn)
         conn.close()
@@ -80,7 +80,7 @@ class TestReporte:
         assert "generado" in data
 
     def test_con_varios(self, db_con_varios, monkeypatch):
-        monkeypatch.setattr("publisher.reporte_suscripciones.DB_PATH", db_con_varios)
+        monkeypatch.setattr("informativo_raw.publisher.reporte_suscripciones.DB_PATH", db_con_varios)
         conn = conectar()
         data = reporte(conn)
         conn.close()
@@ -96,7 +96,7 @@ class TestReporte:
 
     def test_activos_sin_monto(self, db_empty, monkeypatch):
         """Activo con monto NULL no se suma pero cuenta."""
-        monkeypatch.setattr("publisher.reporte_suscripciones.DB_PATH", db_empty)
+        monkeypatch.setattr("informativo_raw.publisher.reporte_suscripciones.DB_PATH", db_empty)
         conn = conectar()
         conn.execute(
             """INSERT INTO suscriptores
@@ -112,7 +112,7 @@ class TestReporte:
 
 class TestFormatoTexto:
     def test_contiene_totales(self, db_con_varios, monkeypatch):
-        monkeypatch.setattr("publisher.reporte_suscripciones.DB_PATH", db_con_varios)
+        monkeypatch.setattr("informativo_raw.publisher.reporte_suscripciones.DB_PATH", db_con_varios)
         conn = conectar()
         data = reporte(conn)
         conn.close()
@@ -127,7 +127,7 @@ class TestFormatoTexto:
         assert "$2600: 2" in texto
 
     def test_vacio(self, db_empty, monkeypatch):
-        monkeypatch.setattr("publisher.reporte_suscripciones.DB_PATH", db_empty)
+        monkeypatch.setattr("informativo_raw.publisher.reporte_suscripciones.DB_PATH", db_empty)
         conn = conectar()
         data = reporte(conn)
         conn.close()
@@ -138,7 +138,7 @@ class TestFormatoTexto:
 
 class TestConectar:
     def test_conectar_devuelve_conn(self, monkeypatch):
-        monkeypatch.setattr("publisher.reporte_suscripciones.DB_PATH", ":memory:")
+        monkeypatch.setattr("informativo_raw.publisher.reporte_suscripciones.DB_PATH", ":memory:")
         conn = conectar()
         assert isinstance(conn, sqlite3.Connection)
         conn.close()

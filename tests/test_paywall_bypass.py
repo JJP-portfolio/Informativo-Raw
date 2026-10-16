@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 import pytest
 import requests
 
-from paywall_bypass import (
+from informativo_raw.publisher.paywall_bypass import (
     _es_contenido_completo,
     _extraer_jsonld,
     _extraer_nextjs_data,
@@ -141,32 +141,32 @@ HTML_PAYWALL = "<html><body><p>Suscribite para seguir leyendo</p></body></html>"
 
 
 class TestTryBotUa:
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_exito(self, mock_get):
         mock_get.return_value = MockResponse(HTML_VALIDO)
         result = _try_bot_ua("https://ejemplo.com/articulo")
         assert result is not None
         assert "contenido real" in result
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_contenido_corto(self, mock_get):
         mock_get.return_value = MockResponse(HTML_CORTO)
         result = _try_bot_ua("https://ejemplo.com/articulo")
         assert result is None
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_error_http(self, mock_get):
         mock_get.side_effect = requests.RequestException("timeout")
         result = _try_bot_ua("https://ejemplo.com/articulo")
         assert result is None
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_paywall_detectado(self, mock_get):
         mock_get.return_value = MockResponse(HTML_PAYWALL)
         result = _try_bot_ua("https://ejemplo.com/articulo")
         assert result is None
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_user_agent_googlebot(self, mock_get):
         mock_get.return_value = MockResponse(HTML_VALIDO)
         _try_bot_ua("https://ejemplo.com/articulo")
@@ -176,13 +176,13 @@ class TestTryBotUa:
 
 
 class TestTryMobileUa:
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_exito(self, mock_get):
         mock_get.return_value = MockResponse(HTML_VALIDO)
         result = _try_mobile_ua("https://ejemplo.com/articulo")
         assert result is not None
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_user_agent_mobile(self, mock_get):
         mock_get.return_value = MockResponse(HTML_VALIDO)
         _try_mobile_ua("https://ejemplo.com/articulo")
@@ -196,7 +196,7 @@ class TestTryMobileUa:
 
 
 class TestTryJsonld:
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_con_article_body(self, mock_get):
         data = json.dumps({"articleBody": "contenido extenso del artículo " * 30})
         html = f'<script type="application/ld+json">{data}</script>'
@@ -205,7 +205,7 @@ class TestTryJsonld:
         assert result is not None
         assert "contenido extenso" in result
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_sin_article_body(self, mock_get):
         data = json.dumps({"name": "Artículo", "description": "corto"})
         html = f'<script type="application/ld+json">{data}</script>'
@@ -213,13 +213,13 @@ class TestTryJsonld:
         result = _try_jsonld("https://ejemplo.com/articulo")
         assert result is None
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_error_http(self, mock_get):
         mock_get.side_effect = requests.RequestException("error")
         result = _try_jsonld("https://ejemplo.com/articulo")
         assert result is None
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_con_graph(self, mock_get):
         data = json.dumps({"@graph": [{"articleBody": "contenido en graph " * 30}]})
         html = f'<script type="application/ld+json">{data}</script>'
@@ -235,7 +235,7 @@ class TestTryJsonld:
 
 
 class TestTryNextjsData:
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_contenido_en_props(self, mock_get):
         data = json.dumps({
             "props": {
@@ -252,13 +252,13 @@ class TestTryNextjsData:
         assert result is not None
         assert "contenido del artículo" in result
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_error_http(self, mock_get):
         mock_get.side_effect = requests.RequestException("error")
         result = _try_nextjs_data("https://ejemplo.com/articulo")
         assert result is None
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_sin_nextjs(self, mock_get):
         mock_get.return_value = MockResponse("<html><body>no data</body></html>")
         result = _try_nextjs_data("https://ejemplo.com/articulo")
@@ -271,7 +271,7 @@ class TestTryNextjsData:
 
 
 class TestTryAmp:
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_amphtml_link(self, mock_get):
         """Encuentra link rel=amphtml y obtiene contenido."""
         html_con_amp = '<html><head><link rel="amphtml" href="https://ejemplo.com/amp/articulo"></head><body>preview</body></html>'
@@ -286,13 +286,13 @@ class TestTryAmp:
         assert result is not None
         assert "contenido real" in result
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_error_http_pagina(self, mock_get):
         mock_get.side_effect = requests.RequestException("error")
         result = _try_amp("https://ejemplo.com/articulo")
         assert result is None
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_sin_amp(self, mock_get):
         mock_get.return_value = MockResponse("<html><body>no amp</body></html>")
         result = _try_amp("https://ejemplo.com/articulo")
@@ -305,14 +305,14 @@ class TestTryAmp:
 
 
 class TestTry12ftProxy:
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_exito(self, mock_get):
         mock_get.return_value = MockResponse(HTML_VALIDO)
         result = _try_12ft_proxy("https://ejemplo.com/articulo")
         assert result is not None
         assert "contenido real" in result
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_proxy_url_correcta(self, mock_get):
         mock_get.return_value = MockResponse(HTML_VALIDO)
         _try_12ft_proxy("https://ejemplo.com/articulo")
@@ -320,7 +320,7 @@ class TestTry12ftProxy:
         assert "12ft.io/proxy" in url
         assert "ejemplo.com" in url
 
-    @patch("paywall_bypass.requests.get")
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
     def test_error_http(self, mock_get):
         mock_get.side_effect = requests.RequestException("timeout")
         result = _try_12ft_proxy("https://ejemplo.com/articulo")
@@ -335,12 +335,12 @@ class TestTry12ftProxy:
 class TestFetchPaywalled:
     """La cascada prueba técnicas en orden hasta que una funciona."""
 
-    @patch("paywall_bypass._try_bot_ua", return_value="contenido de bot_ua")
-    @patch("paywall_bypass._try_mobile_ua")
-    @patch("paywall_bypass._try_jsonld")
-    @patch("paywall_bypass._try_nextjs_data")
-    @patch("paywall_bypass._try_amp")
-    @patch("paywall_bypass._try_12ft_proxy")
+    @patch("informativo_raw.publisher.paywall_bypass._try_bot_ua", return_value="contenido de bot_ua")
+    @patch("informativo_raw.publisher.paywall_bypass._try_mobile_ua")
+    @patch("informativo_raw.publisher.paywall_bypass._try_jsonld")
+    @patch("informativo_raw.publisher.paywall_bypass._try_nextjs_data")
+    @patch("informativo_raw.publisher.paywall_bypass._try_amp")
+    @patch("informativo_raw.publisher.paywall_bypass._try_12ft_proxy")
     def test_tecnicas_se_detienen_en_exito(
         self, mock_12ft, mock_amp, mock_nextjs, mock_jsonld, mock_mobile, mock_bot
     ):
@@ -353,12 +353,12 @@ class TestFetchPaywalled:
         mock_amp.assert_not_called()
         mock_12ft.assert_not_called()
 
-    @patch("paywall_bypass._try_bot_ua", return_value=None)
-    @patch("paywall_bypass._try_mobile_ua", return_value=None)
-    @patch("paywall_bypass._try_jsonld", return_value="contenido de jsonld")
-    @patch("paywall_bypass._try_nextjs_data")
-    @patch("paywall_bypass._try_amp")
-    @patch("paywall_bypass._try_12ft_proxy")
+    @patch("informativo_raw.publisher.paywall_bypass._try_bot_ua", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_mobile_ua", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_jsonld", return_value="contenido de jsonld")
+    @patch("informativo_raw.publisher.paywall_bypass._try_nextjs_data")
+    @patch("informativo_raw.publisher.paywall_bypass._try_amp")
+    @patch("informativo_raw.publisher.paywall_bypass._try_12ft_proxy")
     def test_cascada_jsonld(
         self, mock_12ft, mock_amp, mock_nextjs, mock_jsonld, mock_mobile, mock_bot
     ):
@@ -369,24 +369,24 @@ class TestFetchPaywalled:
         mock_amp.assert_not_called()
         mock_12ft.assert_not_called()
 
-    @patch("paywall_bypass._try_bot_ua", return_value=None)
-    @patch("paywall_bypass._try_mobile_ua", return_value=None)
-    @patch("paywall_bypass._try_jsonld", return_value=None)
-    @patch("paywall_bypass._try_nextjs_data", return_value=None)
-    @patch("paywall_bypass._try_amp", return_value=None)
-    @patch("paywall_bypass._try_12ft_proxy", return_value=None)
-    @patch("paywall_bypass._check_playwright", return_value=False)
+    @patch("informativo_raw.publisher.paywall_bypass._try_bot_ua", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_mobile_ua", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_jsonld", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_nextjs_data", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_amp", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_12ft_proxy", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._check_playwright", return_value=False)
     def test_todas_fallan(self, *mocks):
         """Si todas las técnicas fallan, retorna None."""
         result = fetch_paywalled("https://ejemplo.com/articulo")
         assert result is None
 
-    @patch("paywall_bypass._try_bot_ua", return_value=None)
-    @patch("paywall_bypass._try_mobile_ua", return_value=None)
-    @patch("paywall_bypass._try_jsonld", return_value=None)
-    @patch("paywall_bypass._try_nextjs_data", return_value=None)
-    @patch("paywall_bypass._try_amp", return_value=None)
-    @patch("paywall_bypass._try_12ft_proxy", return_value="contenido de 12ft")
+    @patch("informativo_raw.publisher.paywall_bypass._try_bot_ua", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_mobile_ua", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_jsonld", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_nextjs_data", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_amp", return_value=None)
+    @patch("informativo_raw.publisher.paywall_bypass._try_12ft_proxy", return_value="contenido de 12ft")
     def test_cascada_12ft(
         self, mock_12ft, mock_amp, mock_nextjs, mock_jsonld, mock_mobile, mock_bot
     ):

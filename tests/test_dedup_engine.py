@@ -4,7 +4,7 @@ import sys
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from dedup_engine import (
+from informativo_raw.dedup_engine import (
     _extraer_terminos_completos,
     _extraer_entidades,
     _mismos_terminos,

@@ -5,7 +5,7 @@ import os
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
-from analisis import (
+from informativo_raw.publisher.analisis import (
     get_all_text,
     detect_topic,
     detect_orgs,

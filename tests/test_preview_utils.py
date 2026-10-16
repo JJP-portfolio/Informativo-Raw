@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
 
-from preview_utils import (
+from informativo_raw.preview_utils import (
     _es_boilerplate,
     _primer_parrafo_valido,
     extract_preview_from_html,
@@ -466,7 +466,7 @@ class TestFetchAndEnrich:
     @patch("preview_utils.requests.get")
     def test_user_agent_pasado(self, mock_get):
         """User-Agent del config se pasa en headers."""
-        from config import USER_AGENT
+        from informativo_raw.config import USER_AGENT
         mock_resp = MagicMock()
         mock_resp.text = "<html><body><p>Texto con contenido suficiente para ser válido como preview</p></body></html>"
         mock_resp.raise_for_status = MagicMock()

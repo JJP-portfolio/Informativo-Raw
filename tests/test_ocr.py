@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from unittest.mock import patch, MagicMock
 from PIL import Image
-from ocr import preprocess, ocr
+from informativo_raw.publisher.ocr import preprocess, ocr
 
 
 # ══════════════════════════════════════════════════════════
@@ -69,7 +69,7 @@ class TestPreprocess:
 class TestOcr:
     def test_ocr_success(self):
         """OCR exitoso devuelve texto (mockea subprocess y preprocess)."""
-        with patch("ocr.preprocess", return_value="/tmp/img_processed.png"):
+        with patch("informativo_raw.publisher.ocr.preprocess", return_value="/tmp/img_processed.png"):
             with patch("subprocess.run") as mock_run:
                 mock_result = MagicMock()
                 mock_result.returncode = 0
@@ -117,7 +117,7 @@ class TestOcr:
                 with patch("os.close"):
                     with patch("builtins.open", MagicMock()):
                         with patch("os.remove"):
-                            with patch("ocr.preprocess", return_value="/fake/path.png"):
+                            with patch("informativo_raw.publisher.ocr.preprocess", return_value="/fake/path.png"):
                                 with patch("subprocess.run", side_effect=FileNotFoundError("tesseract not found")):
                                     with pytest.raises(FileNotFoundError):
                                         ocr("/fake/path.png", raw=True)

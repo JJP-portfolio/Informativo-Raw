@@ -1,0 +1,38 @@
+{
+  "date": "2026-06-24",
+  "sections": {
+    "NACIONALES": [
+      {
+        "title": "El Congreso debate nuevas medidas económicas",
+        "preview": "Diputados y senadores analizarán el proyecto durante la jornada.",
+        "source": "NA",
+        "url": "https://example.com/nacionales"
+      }
+    ],
+    "PROVINCIAL / AMBA": [
+      {
+        "title": "Municipios del conurbano coordinan políticas públicas",
+        "preview": "Las autoridades anunciaron una agenda común para los próximos meses.",
+        "source": "FMTRANSITO",
+        "url": "https://example.com/amba"
+      }
+    ],
+    "INTERNACIONALES": [
+      {
+        "title": "Gobiernos regionales anuncian un nuevo acuerdo",
+        "preview": "La iniciativa incluye cooperación económica y asistencia humanitaria.",
+        "source": "AP",
+        "url": "https://example.com/internacionales"
+      }
+    ],
+    "VERIFICACION": [
+      {
+        "title": "Chequeado revisó una afirmación viral",
+        "preview": "La verificación presenta los datos disponibles y el contexto del caso.",
+        "source": "CHEQUEADO",
+        "url": "https://example.com/verificacion",
+        "_chequeado_ref": true
+      }
+    ]
+  }
+}

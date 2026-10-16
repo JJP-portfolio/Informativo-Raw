@@ -4,7 +4,7 @@ import sys
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from classifier.topic import classify_topic, get_all_categories
+from informativo_raw.classifier.topic import classify_topic, get_all_categories
 
 
 def test_politica():

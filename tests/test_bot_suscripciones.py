@@ -14,7 +14,7 @@ from contextlib import suppress # For suppressing exceptions in tests
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
-from bot_suscripciones import (
+from informativo_raw.publisher.bot_suscripciones import (
     get_tier,
     get_tier_message,
     es_frase_magica,
@@ -45,7 +45,7 @@ class TestAdminDetection:
     @pytest.fixture
     def tmp_admin_file(self, monkeypatch):
         """Redirige ADMIN_FILE y STALE_SENTINEL_FILE a un directorio temporal."""
-        import bot_suscripciones as bs # Import here to avoid module-level side effects if test fails early
+        import informativo_raw.publisher.bot_suscripciones as bs # Import here to avoid module-level side effects if test fails early
         test_dir = tempfile.mkdtemp()
         test_admin = os.path.join(test_dir, "admin_chat_id.txt")
         test_stale = os.path.join(test_dir, "admin_chat_id.txt.stale")
@@ -112,7 +112,7 @@ class TestConstantes:
 @pytest.fixture
 def mock_admin_files(monkeypatch):
     """Provide mocked paths for admin files."""
-    import bot_suscripciones as bs
+    import informativo_raw.publisher.bot_suscripciones as bs
     test_dir = tempfile.mkdtemp()
     admin_file = os.path.join(test_dir, "admin_chat_id.txt")
     stale_file = os.path.join(test_dir, "admin_chat_id.txt.stale")

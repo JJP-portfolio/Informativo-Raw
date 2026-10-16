@@ -11,10 +11,10 @@ import pytest
 class TestEnrichByFetch:
     """Tests para enrich_by_fetch()."""
 
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_articulo_no_encontrado(self, mock_connect):
         """ID inexistente retorna False."""
-        from batch_enrich_previews import enrich_by_fetch
+        from informativo_raw.batch_enrich_previews import enrich_by_fetch
 
         mock_conn = MagicMock()
         mock_conn.__enter__.return_value = mock_conn
@@ -26,10 +26,10 @@ class TestEnrichByFetch:
         result = enrich_by_fetch([999])
         assert result == {999: False}
 
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_articulo_con_preview_existente(self, mock_connect):
         """Artículo que ya tiene preview no se procesa."""
-        from batch_enrich_previews import enrich_by_fetch
+        from informativo_raw.batch_enrich_previews import enrich_by_fetch
 
         mock_conn = MagicMock()
         mock_conn.__enter__.return_value = mock_conn
@@ -43,11 +43,11 @@ class TestEnrichByFetch:
         # No debe llamar a fetch_and_enrich
         mock_cursor.execute.assert_called_once()
 
-    @patch("batch_enrich_previews.preview_utils.fetch_and_enrich", return_value="Preview nuevo")
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.preview_utils.fetch_and_enrich", return_value="Preview nuevo")
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_fetch_exitoso(self, mock_connect, mock_fetch):
         """Fetch exitoso actualiza el preview."""
-        from batch_enrich_previews import enrich_by_fetch
+        from informativo_raw.batch_enrich_previews import enrich_by_fetch
 
         mock_conn = MagicMock()
         mock_conn.__enter__.return_value = mock_conn
@@ -64,11 +64,11 @@ class TestEnrichByFetch:
                         if c[0][0].startswith("UPDATE")]
         assert len(update_calls) >= 1
 
-    @patch("batch_enrich_previews.preview_utils.fetch_and_enrich", return_value=None)
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.preview_utils.fetch_and_enrich", return_value=None)
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_fetch_falla(self, mock_connect, mock_fetch):
         """Fetch que falla no actualiza preview."""
-        from batch_enrich_previews import enrich_by_fetch
+        from informativo_raw.batch_enrich_previews import enrich_by_fetch
 
         mock_conn = MagicMock()
         mock_conn.__enter__.return_value = mock_conn
@@ -84,11 +84,11 @@ class TestEnrichByFetch:
                         if c[0][0].startswith("UPDATE")]
         assert len(update_calls) == 0
 
-    @patch("batch_enrich_previews.preview_utils.fetch_and_enrich", return_value="Preview nuevo")
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.preview_utils.fetch_and_enrich", return_value="Preview nuevo")
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_dry_run_no_modifica_bd(self, mock_connect, mock_fetch):
         """dry_run=True no ejecuta UPDATE."""
-        from batch_enrich_previews import enrich_by_fetch
+        from informativo_raw.batch_enrich_previews import enrich_by_fetch
 
         mock_conn = MagicMock()
         mock_conn.__enter__.return_value = mock_conn
@@ -105,10 +105,10 @@ class TestEnrichByFetch:
                         if c[0][0].startswith("UPDATE")]
         assert len(update_calls) == 0
 
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_error_bd(self, mock_connect):
         """Error de BD se captura y retorna todos False."""
-        from batch_enrich_previews import enrich_by_fetch
+        from informativo_raw.batch_enrich_previews import enrich_by_fetch
 
         mock_conn = MagicMock()
         mock_conn.__enter__.return_value = mock_conn
@@ -119,11 +119,11 @@ class TestEnrichByFetch:
         result = enrich_by_fetch([1, 2])
         assert result == {1: False, 2: False}
 
-    @patch("batch_enrich_previews.preview_utils.fetch_and_enrich", return_value="Preview")
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.preview_utils.fetch_and_enrich", return_value="Preview")
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_multiples_ids(self, mock_connect, mock_fetch):
         """Procesa múltiples IDs correctamente."""
-        from batch_enrich_previews import enrich_by_fetch
+        from informativo_raw.batch_enrich_previews import enrich_by_fetch
 
         mock_conn = MagicMock()
         mock_conn.__enter__.return_value = mock_conn
@@ -144,8 +144,8 @@ class TestEnrichByFetch:
 class TestMain:
     """Tests para main() — CLI entry point."""
 
-    @patch("batch_enrich_previews.procesar_articulos", return_value={})
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.procesar_articulos", return_value={})
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_dry_run(self, mock_connect, mock_procesar):
         """--dry-run no modifica BD."""
         mock_conn = MagicMock()
@@ -165,17 +165,17 @@ class TestMain:
         mock_connect.return_value = mock_conn
 
         with patch("sys.argv", ["batch_enrich_previews.py", "--dry-run"]):
-            from batch_enrich_previews import main
+            from informativo_raw.batch_enrich_previews import main
             main()
 
         # Verificar que se consultó la BD
         assert mock_cursor.execute.called
 
-    @patch("batch_enrich_previews.procesar_articulos", return_value={1: True, 2: True})
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.procesar_articulos", return_value={1: True, 2: True})
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_cross_source_only(self, mock_connect, mock_procesar):
         """--cross-source-only salta la fase de fetch."""
-        from batch_enrich_previews import enrich_by_fetch
+        from informativo_raw.batch_enrich_previews import enrich_by_fetch
 
         mock_conn = MagicMock()
         mock_conn.__enter__.return_value = mock_conn
@@ -186,13 +186,13 @@ class TestMain:
         mock_connect.return_value = mock_conn
 
         with patch("sys.argv", ["batch_enrich_previews.py", "--cross-source-only"]):
-            from batch_enrich_previews import main
+            from informativo_raw.batch_enrich_previews import main
             main()
 
         mock_procesar.assert_called_once()
 
-    @patch("batch_enrich_previews.procesar_articulos", return_value={})
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.procesar_articulos", return_value={})
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_limit(self, mock_connect, mock_procesar):
         """--limit N solo procesa N artículos."""
         mock_conn = MagicMock()
@@ -207,7 +207,7 @@ class TestMain:
         mock_connect.return_value = mock_conn
 
         with patch("sys.argv", ["batch_enrich_previews.py", "--limit", "5"]):
-            from batch_enrich_previews import main
+            from informativo_raw.batch_enrich_previews import main
             main()
 
         # Verificar que la query tiene LIMIT 5
@@ -215,9 +215,9 @@ class TestMain:
                        if "LIMIT" in str(c)]
         assert len(limit_calls) >= 1
 
-    @patch("batch_enrich_previews.procesar_articulos", return_value={1: True})
-    @patch("batch_enrich_previews.enrich_by_fetch", return_value={2: True})
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.procesar_articulos", return_value={1: True})
+    @patch("informativo_raw.batch_enrich_previews.enrich_by_fetch", return_value={2: True})
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_fase_2_fetch_ejecutado(self, mock_connect, mock_fetch, mock_procesar):
         """Artículos sin match cross-source pasan a fase 2 (fetch)."""
         mock_conn = MagicMock()
@@ -238,7 +238,7 @@ class TestMain:
         mock_connect.return_value = mock_conn
 
         with patch("sys.argv", ["batch_enrich_previews.py"]):
-            from batch_enrich_previews import main
+            from informativo_raw.batch_enrich_previews import main
             main()
 
         # Fase 1 ejecutada
@@ -246,9 +246,9 @@ class TestMain:
         # Fase 2 NO ejecutada porque todos quedaron enriquecidos
         mock_fetch.assert_not_called()
 
-    @patch("batch_enrich_previews.procesar_articulos", return_value={})
-    @patch("batch_enrich_previews.enrich_by_fetch", return_value={2: True})
-    @patch("batch_enrich_previews.sqlite3.connect")
+    @patch("informativo_raw.batch_enrich_previews.procesar_articulos", return_value={})
+    @patch("informativo_raw.batch_enrich_previews.enrich_by_fetch", return_value={2: True})
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_fase_2_con_restantes(self, mock_connect, mock_fetch, mock_procesar):
         """Si quedan artículos sin preview, fase 2 se ejecuta."""
         mock_conn = MagicMock()
@@ -267,7 +267,7 @@ class TestMain:
         mock_connect.return_value = mock_conn
 
         with patch("sys.argv", ["batch_enrich_previews.py"]):
-            from batch_enrich_previews import main
+            from informativo_raw.batch_enrich_previews import main
             main()
 
         # Fase 2 debe ejecutarse

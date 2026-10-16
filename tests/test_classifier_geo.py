@@ -4,7 +4,7 @@ import sys
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from classifier.geo import classify_geo
+from informativo_raw.classifier.geo import classify_geo
 
 
 def test_geo_localidad_moron():

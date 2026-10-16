@@ -16,7 +16,7 @@ class TestGpuDetection:
         mock_run.return_value = MagicMock(returncode=0)
         # Recargar config para que corra _detect_gpu
         import importlib
-        import config
+        import informativo_raw.config as config
         importlib.reload(config)
         assert config._HAS_GPU is True
 
@@ -25,7 +25,7 @@ class TestGpuDetection:
         """nvidia-smi falla → _HAS_GPU = False."""
         mock_run.side_effect = FileNotFoundError("nvidia-smi not found")
         import importlib
-        import config
+        import informativo_raw.config as config
         importlib.reload(config)
         assert config._HAS_GPU is False
 
@@ -35,7 +35,7 @@ class TestGpuDetection:
         import subprocess
         mock_run.side_effect = subprocess.TimeoutExpired(cmd="nvidia-smi", timeout=5)
         import importlib
-        import config
+        import informativo_raw.config as config
         importlib.reload(config)
         assert config._HAS_GPU is False
 
@@ -46,7 +46,7 @@ class TestWhisperModel:
         """Con GPU, WHISPER_MODEL = 'turbo'."""
         mock_run.return_value = MagicMock(returncode=0)
         import importlib
-        import config
+        import informativo_raw.config as config
         importlib.reload(config)
         # Puede estar override por env var
         if "WHISPER_MODEL" not in os.environ:
@@ -57,7 +57,7 @@ class TestWhisperModel:
         """Sin GPU, WHISPER_MODEL = 'tiny'."""
         mock_run.side_effect = FileNotFoundError("nvidia-smi not found")
         import importlib
-        import config
+        import informativo_raw.config as config
         importlib.reload(config)
         if "WHISPER_MODEL" not in os.environ:
             assert config.WHISPER_MODEL == "tiny"
@@ -66,7 +66,7 @@ class TestWhisperModel:
     def test_env_override(self):
         """Variable de entorno WHISPER_MODEL tiene prioridad."""
         import importlib
-        import config
+        import informativo_raw.config as config
         importlib.reload(config)
         assert config.WHISPER_MODEL == "medium"
 
@@ -74,26 +74,26 @@ class TestWhisperModel:
 class TestConstants:
     def test_db_path_exists(self):
         """DB_PATH apunta a un archivo .db válido."""
-        import config
+        import informativo_raw.config as config
         assert config.DB_PATH.endswith(".db")
         assert os.path.isabs(config.DB_PATH)
 
     def test_user_agent_definido(self):
-        import config
+        import informativo_raw.config as config
         assert len(config.USER_AGENT) > 10
         assert "Mozilla" in config.USER_AGENT
 
     def test_timeout_positivo(self):
-        import config
+        import informativo_raw.config as config
         assert config.TIMEOUT > 0
 
     def test_max_workers_positivo(self):
-        import config
+        import informativo_raw.config as config
         assert config.MAX_SCRAPE_WORKERS > 0
         assert config.MAX_SCRAPE_WORKERS <= 32
 
     def test_tier_frequencies(self):
-        import config
+        import informativo_raw.config as config
         for tier, freq in config.TIER_SCRAPE_FREQUENCY.items():
             assert freq >= 1, f"{tier} debe tener frecuencia >= 1"
         assert config.TIER_SCRAPE_FREQUENCY["cables"] == 1

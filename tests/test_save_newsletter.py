@@ -18,7 +18,7 @@ def temp_archive():
     """Crea un directorio temporal para archivar."""
     with tempfile.TemporaryDirectory() as tmpdir:
         old_archive = None
-        import save_newsletter
+        import informativo_raw.save_newsletter as save_newsletter
         old_archive = save_newsletter.ARCHIVE_DIR
         save_newsletter.ARCHIVE_DIR = os.path.join(tmpdir, "archivo")
         yield tmpdir
@@ -28,7 +28,7 @@ def temp_archive():
 class TestSaveNewsletter:
     def test_fecha_valida(self, temp_archive):
         """Fecha YYYY-MM-DD válida."""
-        import save_newsletter
+        import informativo_raw.save_newsletter as save_newsletter
         sys.stdin = StringIO("contenido del newsletter")
         try:
             with patch.object(sys, 'argv', ['save_newsletter.py', '--tipo', 'pasquin', '--fecha', '2026-06-28']):
@@ -43,7 +43,7 @@ class TestSaveNewsletter:
 
     def test_fecha_invalida(self, temp_archive):
         """Fecha con formato incorrecto."""
-        import save_newsletter
+        import informativo_raw.save_newsletter as save_newsletter
         sys.stdin = StringIO("contenido")
         try:
             with patch.object(sys, 'argv', ['save_newsletter.py', '--tipo', 'pasquin', '--fecha', '28-06-2026']):
@@ -54,7 +54,7 @@ class TestSaveNewsletter:
 
     def test_sin_stdin(self, temp_archive):
         """Sin contenido en stdin."""
-        import save_newsletter
+        import informativo_raw.save_newsletter as save_newsletter
         sys.stdin = StringIO("")
         try:
             with patch.object(sys, 'argv', ['save_newsletter.py', '--tipo', 'pasquin']):
@@ -65,14 +65,14 @@ class TestSaveNewsletter:
 
     def test_tipo_invalido(self, temp_archive):
         """Tipo no válido."""
-        import save_newsletter
+        import informativo_raw.save_newsletter as save_newsletter
         with patch.object(sys, 'argv', ['save_newsletter.py', '--tipo', 'invalido']):
             with pytest.raises(SystemExit):
                 save_newsletter.main()
 
     def test_tipos_validos(self, temp_archive):
         """Todos los tipos válidos deben funcionar."""
-        import save_newsletter
+        import informativo_raw.save_newsletter as save_newsletter
         for tipo in ["newsletter-bip", "pasquin", "picadito"]:
             sys.stdin = StringIO(f"contenido {tipo}")
             try:
@@ -85,7 +85,7 @@ class TestSaveNewsletter:
 
     def test_con_ids(self, temp_archive):
         """Con --ids guarda metadata."""
-        import save_newsletter
+        import informativo_raw.save_newsletter as save_newsletter
         sys.stdin = StringIO("contenido con ids")
         try:
             with patch.object(sys, 'argv', [

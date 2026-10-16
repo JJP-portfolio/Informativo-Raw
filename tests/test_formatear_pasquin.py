@@ -7,11 +7,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from datetime import datetime
 from unittest.mock import patch
-from formatear_pasquin import formatear, SECTION_EMOJIS, SECTION_ORDER, generar_cierre, generar_segundo_mensaje, _extraer_fuentes
+from informativo_raw.publisher.formatear_pasquin import formatear, SECTION_EMOJIS, SECTION_ORDER, generar_cierre, generar_segundo_mensaje, _extraer_fuentes
 
 
 # ── Carga del JSON real usado en el último pasquin ──────────────────────────
-_FIXTURE_PATH = os.path.join(os.path.dirname(__file__), "..", "publisher", "pasquin_final.json")
+_FIXTURE_PATH = os.path.join(os.path.dirname(__file__), "fixtures", "pasquin_final.json")
 with open(_FIXTURE_PATH) as f:
     PAYLOAD_REAL = json.load(f)
 
@@ -70,7 +70,7 @@ def test_locales_no_en_emojis():
 # Formateo con datos reales (mock datetime)
 # ══════════════════════════════════════════════════════════════════════════════
 
-@patch("formatear_pasquin.datetime")
+@patch("informativo_raw.publisher.formatear_pasquin.datetime")
 def test_formateo_con_payload_real(mock_datetime):
     """El formateo con el JSON real produce output válido."""
     mock_datetime.now.return_value = datetime(2026, 6, 24, 10, 0, 0)
@@ -82,7 +82,7 @@ def test_formateo_con_payload_real(mock_datetime):
 
 def test_header_informativo_raw():
     """El texto empieza con 📰 INFORMATIVORAW."""
-    with patch("formatear_pasquin.datetime") as mock:
+    with patch("informativo_raw.publisher.formatear_pasquin.datetime") as mock:
         mock.now.return_value = datetime(2026, 6, 24, 10, 0, 0)
         mock.side_effect = lambda *a, **kw: datetime(*a, **kw)
         resultado = formatear(PAYLOAD_REAL)
@@ -90,7 +90,7 @@ def test_header_informativo_raw():
 
 def test_secciones_presentes():
     """Las secciones del payload aparecen en el output."""
-    with patch("formatear_pasquin.datetime") as mock:
+    with patch("informativo_raw.publisher.formatear_pasquin.datetime") as mock:
         mock.now.return_value = datetime(2026, 6, 24, 10, 0, 0)
         mock.side_effect = lambda *a, **kw: datetime(*a, **kw)
         resultado = formatear(PAYLOAD_REAL)
@@ -103,7 +103,7 @@ def test_secciones_presentes():
 
 def test_no_hay_emoji_incorrecto():
     """📍 NO debe aparecer como emoji de sección incorrecto."""
-    with patch("formatear_pasquin.datetime") as mock:
+    with patch("informativo_raw.publisher.formatear_pasquin.datetime") as mock:
         mock.now.return_value = datetime(2026, 6, 24, 10, 0, 0)
         mock.side_effect = lambda *a, **kw: datetime(*a, **kw)
         resultado = formatear(PAYLOAD_REAL)
@@ -115,7 +115,7 @@ def test_no_hay_emoji_incorrecto():
 
 def test_no_hay_duplicacion_clima():
     """CLIMA ya no aparece como sección en el primer mensaje (se movió a segundo mensaje)."""
-    with patch("formatear_pasquin.datetime") as mock:
+    with patch("informativo_raw.publisher.formatear_pasquin.datetime") as mock:
         mock.now.return_value = datetime(2026, 6, 24, 10, 0, 0)
         mock.side_effect = lambda *a, **kw: datetime(*a, **kw)
         resultado = formatear(PAYLOAD_REAL)
@@ -127,7 +127,7 @@ def test_no_hay_duplicacion_clima():
 
 def test_no_hay_numeracion():
     """Los artículos NO tienen numeración 1) 2) 3), solo 🔹."""
-    with patch("formatear_pasquin.datetime") as mock:
+    with patch("informativo_raw.publisher.formatear_pasquin.datetime") as mock:
         mock.now.return_value = datetime(2026, 6, 24, 10, 0, 0)
         mock.side_effect = lambda *a, **kw: datetime(*a, **kw)
         resultado = formatear(PAYLOAD_REAL)
@@ -138,8 +138,8 @@ def test_no_hay_numeracion():
 
 def test_no_excede_maximo():
     """El output no supera TELEGRAM_MAX (4096)."""
-    from formatear_pasquin import TELEGRAM_MAX
-    with patch("formatear_pasquin.datetime") as mock:
+    from informativo_raw.publisher.formatear_pasquin import TELEGRAM_MAX
+    with patch("informativo_raw.publisher.formatear_pasquin.datetime") as mock:
         mock.now.return_value = datetime(2026, 6, 24, 10, 0, 0)
         mock.side_effect = lambda *a, **kw: datetime(*a, **kw)
         resultado = formatear(PAYLOAD_REAL)
@@ -169,7 +169,7 @@ def test_verificacion_tiene_lupa():
 
 def test_cadena_generada():
     """El output incluye CADENA con los primeros titulares."""
-    with patch("formatear_pasquin.datetime") as mock:
+    with patch("informativo_raw.publisher.formatear_pasquin.datetime") as mock:
         mock.now.return_value = datetime(2026, 6, 24, 10, 0, 0)
         mock.side_effect = lambda *a, **kw: datetime(*a, **kw)
         resultado = formatear(PAYLOAD_REAL)
@@ -181,7 +181,7 @@ def test_cadena_custom_en_json():
     cadena_test = "Noticia de prueba para verificar la cadena custom."
     payload["_cadena"] = cadena_test
 
-    with patch("formatear_pasquin.datetime") as mock:
+    with patch("informativo_raw.publisher.formatear_pasquin.datetime") as mock:
         mock.now.return_value = datetime(2026, 6, 24, 10, 0, 0)
         mock.side_effect = lambda *a, **kw: datetime(*a, **kw)
         resultado = formatear(payload)

@@ -4,7 +4,7 @@ import sys
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from validate_geo import (
+from informativo_raw.validate_geo import (
     normalize_name,
     validate_provincia,
     validate_partido,

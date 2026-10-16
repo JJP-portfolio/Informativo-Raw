@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
 from bs4 import BeautifulSoup
-from sources.html_scraper import HtmlScraperSource
+from informativo_raw.sources.html_scraper import HtmlScraperSource
 
 
 class TestFetchHtml:

@@ -4,7 +4,7 @@ import sys
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from filter_engine import (
+from informativo_raw.filter_engine import (
     es_farandula,
     es_lifestyle,
     es_publinota,
@@ -421,18 +421,18 @@ def test_max_por_fuente_normal():
 
 def test_desinformacion_sin_contenido():
     """Articulo vacio no clasifica."""
-    from filter_engine import clasificar_desinformacion
+    from informativo_raw.filter_engine import clasificar_desinformacion
     result = clasificar_desinformacion({"title": "", "preview": "", "source": "NA"})
     assert result["tipo"] is None
 
 def test_desinformacion_satira():
     """Fuente BARCELONA siempre se clasifica como satira."""
-    from filter_engine import clasificar_desinformacion
+    from informativo_raw.filter_engine import clasificar_desinformacion
     result = clasificar_desinformacion({"title": "Noticia", "preview": "", "source": "BARCELONA"})
     assert result["tipo"] == "satira_parodia"
 
 def test_desinformacion_contenido_enganoso():
-    from filter_engine import clasificar_desinformacion
+    from informativo_raw.filter_engine import clasificar_desinformacion
     result = clasificar_desinformacion({
         "title": "Esto es lo que no te dijeron sobre la vacuna",
         "preview": "",
@@ -442,7 +442,7 @@ def test_desinformacion_contenido_enganoso():
     assert result["severidad"] >= 3
 
 def test_desinformacion_fabricado():
-    from filter_engine import clasificar_desinformacion
+    from informativo_raw.filter_engine import clasificar_desinformacion
     result = clasificar_desinformacion({
         "title": "Noticia normal de politica",
         "preview": "",
@@ -452,7 +452,7 @@ def test_desinformacion_fabricado():
     assert result["tipo"] is None
 
 def test_desinformacion_conexion_falsa():
-    from filter_engine import clasificar_desinformacion
+    from informativo_raw.filter_engine import clasificar_desinformacion
     result = clasificar_desinformacion({
         "title": "No vas a creer lo que paso en el congreso",
         "preview": "",
@@ -467,13 +467,13 @@ def test_desinformacion_conexion_falsa():
 
 def test_credibility_score_ap():
     """Cable internacional tiene score alto."""
-    from filter_engine import get_credibility_score
+    from informativo_raw.filter_engine import get_credibility_score
     result = get_credibility_score({"title": "News", "preview": "", "source": "AP"})
     assert result["score"] >= 8
     assert result["tier"] in ("wire", "wire_en")
 
 def test_credibility_score_infobae_con_clickbait():
-    from filter_engine import get_credibility_score
+    from informativo_raw.filter_engine import get_credibility_score
     result = get_credibility_score({
         "title": "Atención conductores: la nueva multa que llega",
         "preview": "",
@@ -483,7 +483,7 @@ def test_credibility_score_infobae_con_clickbait():
     assert "clickbait" in result["penalties"]
 
 def test_credibility_score_publinota():
-    from filter_engine import get_credibility_score
+    from informativo_raw.filter_engine import get_credibility_score
     result = get_credibility_score({
         "title": "Contenido patrocinado: beneficios de la nueva app",
         "preview": "",
@@ -492,7 +492,7 @@ def test_credibility_score_publinota():
     assert "publinota" in result["penalties"]
 
 def test_credibility_score_desconocida():
-    from filter_engine import get_credibility_score
+    from informativo_raw.filter_engine import get_credibility_score
     result = get_credibility_score({
         "title": "Noticia generica",
         "preview": "",
@@ -508,7 +508,7 @@ def test_credibility_score_desconocida():
 
 def test_detectar_blindspots_alternativa():
     """Articulo de fuente alternativa sin mainstream → blindspot."""
-    from filter_engine import detectar_blindspots
+    from informativo_raw.filter_engine import detectar_blindspots
     # Un articulo de ANRED con titulo muy especifico que nadie mas cubre
     articulos = [{
         "title": "La Asamblea de Guernes discutio el presupuesto participativo 2026",
@@ -525,7 +525,7 @@ def test_detectar_blindspots_alternativa():
 
 def test_detectar_blindspots_no_alternativa():
     """Articulo mainstream no se evalua como blindspot."""
-    from filter_engine import detectar_blindspots
+    from informativo_raw.filter_engine import detectar_blindspots
     articulos = [{
         "title": "Noticia mainstream cualquiera",
         "preview": "",
@@ -536,7 +536,7 @@ def test_detectar_blindspots_no_alternativa():
 
 def test_detectar_blindspots_titulo_corto():
     """Titulo con menos de 2 terminos clave no genera blindspot."""
-    from filter_engine import detectar_blindspots
+    from informativo_raw.filter_engine import detectar_blindspots
     articulos = [{
         "title": "Hola mundo",
         "preview": "",
@@ -584,7 +584,7 @@ class TestSourcePooling:
 
     def test_frecuencia_default(self):
         """Fuente desconocida usa default."""
-        from config import TIER_SCRAPE_FREQUENCY
+        from informativo_raw.config import TIER_SCRAPE_FREQUENCY
         assert get_scrape_frequency("UNKNOWN") == TIER_SCRAPE_FREQUENCY["default"]
 
 
@@ -635,7 +635,7 @@ class TestYamlKeywords:
 
     def test_cargar_keywords_inexistente(self):
         """Ruta inexistente → dict vacío sin error."""
-        import filter_engine
+        import informativo_raw.filter_engine as filter_engine
         old_cache = filter_engine._KEYWORDS_CACHE
         filter_engine._KEYWORDS_CACHE = None
         kws = cargar_keywords("/no/existe/keywords.yaml")
@@ -644,7 +644,7 @@ class TestYamlKeywords:
 
     def test_cargar_keywords_malformed(self):
         """YAML inválido → dict vacío sin error."""
-        import filter_engine
+        import informativo_raw.filter_engine as filter_engine
         old_cache = filter_engine._KEYWORDS_CACHE
         filter_engine._KEYWORDS_CACHE = None
         import tempfile
@@ -672,7 +672,7 @@ class TestYamlKeywords:
 class TestPenalizarFeedback:
     def test_penalizar_por_url_inexistente(self):
         """URL que no está en DB → no error."""
-        from filter_engine import penalizar_por_feedback
+        from informativo_raw.filter_engine import penalizar_por_feedback
         # No debe lanzar excepción
         penalizar_por_feedback(url="https://no-existe.com/articulo")
         # OK si llegó acá

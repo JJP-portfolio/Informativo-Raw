@@ -8,7 +8,7 @@ from xml.etree import ElementTree
 
 import pytest
 
-from sources.rss_generic import (
+from informativo_raw.sources.rss_generic import (
     _strip_ns,
     _parse_date,
     _parse_rss,

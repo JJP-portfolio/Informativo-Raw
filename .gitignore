@@ -13,6 +13,7 @@ venv/
 *.db-shm
 *.log
 *.pid
+runtime/
 
 # Secretos
 .env
@@ -29,6 +30,7 @@ article_cache.json
 confidence_cache.json
 pasquin_data.json
 pasquin_final.json
+!tests/fixtures/pasquin_final.json
 pasquin_rewrite.json
 pasquin_output.txt
 pasquin_historico.json

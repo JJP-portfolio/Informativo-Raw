@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 import pytest
 
-from fxtwitter import (
+from informativo_raw.publisher.fxtwitter import (
     _tweet_cache,
     _cache_get,
     _cache_set,
@@ -71,8 +71,8 @@ class TestCache:
 
 
 class TestApiGetV2:
-    @patch("fxtwitter.urllib.request.urlopen")
-    @patch("fxtwitter.time.sleep")  # no esperar realmente
+    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
+    @patch("informativo_raw.publisher.fxtwitter.time.sleep")  # no esperar realmente
     def test_exito(self, mock_sleep, mock_urlopen):
         """Request exitoso devuelve datos y los cachea."""
         mock_resp = MagicMock()
@@ -84,8 +84,8 @@ class TestApiGetV2:
         assert result == {"code": 200, "status": {}}
         assert _cache_get("v2:/status/123") == {"code": 200, "status": {}}
 
-    @patch("fxtwitter.urllib.request.urlopen")
-    @patch("fxtwitter.time.sleep")
+    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
+    @patch("informativo_raw.publisher.fxtwitter.time.sleep")
     def test_cache_hit(self, mock_sleep, mock_urlopen):
         """Si está en cache, no llama a urlopen."""
         _cache_set("v2:/status/456", {"cached": True})
@@ -93,8 +93,8 @@ class TestApiGetV2:
         assert result == {"cached": True}
         mock_urlopen.assert_not_called()
 
-    @patch("fxtwitter.urllib.request.urlopen")
-    @patch("fxtwitter.time.sleep")
+    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
+    @patch("informativo_raw.publisher.fxtwitter.time.sleep")
     def test_retry_luego_exito(self, mock_sleep, mock_urlopen):
         """Falla 2 veces, luego éxito, debe retornar datos."""
         mock_fail = MagicMock()
@@ -109,8 +109,8 @@ class TestApiGetV2:
         assert result == {"ok": True}
         assert mock_urlopen.call_count == 3
 
-    @patch("fxtwitter.urllib.request.urlopen")
-    @patch("fxtwitter.time.sleep")
+    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
+    @patch("informativo_raw.publisher.fxtwitter.time.sleep")
     def test_retry_todas_fallan(self, mock_sleep, mock_urlopen):
         """Todas las intentos fallan, devuelve None."""
         mock_fail = MagicMock()
@@ -122,8 +122,8 @@ class TestApiGetV2:
         assert result is None
         assert mock_urlopen.call_count == MAX_RETRIES
 
-    @patch("fxtwitter.urllib.request.urlopen")
-    @patch("fxtwitter.time.sleep")
+    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
+    @patch("informativo_raw.publisher.fxtwitter.time.sleep")
     def test_http_error_retry(self, mock_sleep, mock_urlopen):
         """HTTPError dispara retry."""
         import urllib.error
@@ -143,7 +143,7 @@ class TestApiGetV2:
 
 
 class TestFetchTweet:
-    @patch("fxtwitter._api_get_v2")
+    @patch("informativo_raw.publisher.fxtwitter._api_get_v2")
     def test_fetch_tweet(self, mock_api):
         mock_api.return_value = {"code": 200}
         result = fetch_tweet("123")
@@ -152,14 +152,14 @@ class TestFetchTweet:
 
 
 class TestFetchThread:
-    @patch("fxtwitter._api_get_v2")
+    @patch("informativo_raw.publisher.fxtwitter._api_get_v2")
     def test_fetch_thread_con_lista(self, mock_api):
         """thread con lista devuelve data."""
         mock_api.return_value = {"thread": [{"id": "1"}, {"id": "2"}]}
         result = fetch_thread("seed1")
         assert result == {"thread": [{"id": "1"}, {"id": "2"}]}
 
-    @patch("fxtwitter._api_get_v2")
+    @patch("informativo_raw.publisher.fxtwitter._api_get_v2")
     def test_fetch_thread_sin_thread(self, mock_api):
         """Si /thread no tiene lista, cae a /status."""
         mock_api.side_effect = [
@@ -169,7 +169,7 @@ class TestFetchThread:
         result = fetch_thread("seed2")
         assert result == {"tweet": "data"}
 
-    @patch("fxtwitter._api_get_v2")
+    @patch("informativo_raw.publisher.fxtwitter._api_get_v2")
     def test_fetch_thread_null_thread(self, mock_api):
         """Si /thread devuelve thread=null, cae a /status."""
         mock_api.side_effect = [
@@ -181,8 +181,8 @@ class TestFetchThread:
 
 
 class TestFetchTweetLegacy:
-    @patch("fxtwitter.urllib.request.urlopen")
-    @patch("fxtwitter.time.sleep")
+    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
+    @patch("informativo_raw.publisher.fxtwitter.time.sleep")
     def test_exito(self, mock_sleep, mock_urlopen):
         mock_resp = MagicMock()
         mock_resp.read.return_value = b'{"code": 200}'
@@ -192,15 +192,15 @@ class TestFetchTweetLegacy:
         result = fetch_tweet_legacy("999")
         assert result == {"code": 200}
 
-    @patch("fxtwitter.urllib.request.urlopen")
-    @patch("fxtwitter.time.sleep")
+    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
+    @patch("informativo_raw.publisher.fxtwitter.time.sleep")
     def test_error(self, mock_sleep, mock_urlopen):
         mock_urlopen.side_effect = Exception("fail")
         result = fetch_tweet_legacy("999")
         assert result is None
 
-    @patch("fxtwitter.urllib.request.urlopen")
-    @patch("fxtwitter.time.sleep")
+    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
+    @patch("informativo_raw.publisher.fxtwitter.time.sleep")
     def test_cache_hit_legacy(self, mock_sleep, mock_urlopen):
         """fetch_tweet_legacy usa mismo cache que v2."""
         _cache_set("v1:status/777", {"cached_legacy": True})

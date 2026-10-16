@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
 
-from preview_enricher import enrich_articles, main
+from informativo_raw.preview_enricher import enrich_articles, main
 
 # Patch print at module level con create=True para interceptar print() de main()
 _PRINT_PATH = "preview_enricher.print"
@@ -39,7 +39,7 @@ class TestEnrichArticles:
         cursor = self._mock_cursor([None])  # no encontrado
         conn.cursor.return_value = cursor
 
-        with patch("preview_enricher.sqlite3.connect", return_value=conn):
+        with patch("informativo_raw.preview_enricher.sqlite3.connect", return_value=conn):
             result = enrich_articles([999])
 
         assert result == {999: ""}
@@ -67,8 +67,8 @@ class TestEnrichArticles:
         cursor = self._mock_cursor([row])
         conn.cursor.return_value = cursor
 
-        with patch("preview_enricher.sqlite3.connect", return_value=conn):
-            with patch("preview_enricher.preview_utils.fetch_and_enrich") as mock_fetch:
+        with patch("informativo_raw.preview_enricher.sqlite3.connect", return_value=conn):
+            with patch("informativo_raw.preview_enricher.preview_utils.fetch_and_enrich") as mock_fetch:
                 result = enrich_articles([1])
 
         assert result == {1: "Preview existente con contenido importante"}
@@ -90,8 +90,8 @@ class TestEnrichArticles:
         cursor = self._mock_cursor([row])
         conn.cursor.return_value = cursor
 
-        with patch("preview_enricher.sqlite3.connect", return_value=conn):
-            with patch("preview_enricher.preview_utils.fetch_and_enrich", return_value="Preview enriquecido con contenido fresco de la URL") as mock_fetch:
+        with patch("informativo_raw.preview_enricher.sqlite3.connect", return_value=conn):
+            with patch("informativo_raw.preview_enricher.preview_utils.fetch_and_enrich", return_value="Preview enriquecido con contenido fresco de la URL") as mock_fetch:
                 result = enrich_articles([2])
 
         assert result == {2: "Preview enriquecido con contenido fresco de la URL"}
@@ -113,8 +113,8 @@ class TestEnrichArticles:
         cursor = self._mock_cursor([row])
         conn.cursor.return_value = cursor
 
-        with patch("preview_enricher.sqlite3.connect", return_value=conn):
-            with patch("preview_enricher.preview_utils.fetch_and_enrich", return_value="Preview nuevo desde la URL") as mock_fetch:
+        with patch("informativo_raw.preview_enricher.sqlite3.connect", return_value=conn):
+            with patch("informativo_raw.preview_enricher.preview_utils.fetch_and_enrich", return_value="Preview nuevo desde la URL") as mock_fetch:
                 result = enrich_articles([3])
 
         assert result == {3: "Preview nuevo desde la URL"}
@@ -146,8 +146,8 @@ class TestEnrichArticles:
                 return "Preview enriquecido de B"
             return ""
 
-        with patch("preview_enricher.sqlite3.connect", return_value=conn):
-            with patch("preview_enricher.preview_utils.fetch_and_enrich", side_effect=fetch_side) as mock_fetch:
+        with patch("informativo_raw.preview_enricher.sqlite3.connect", return_value=conn):
+            with patch("informativo_raw.preview_enricher.preview_utils.fetch_and_enrich", side_effect=fetch_side) as mock_fetch:
                 result = enrich_articles([1, 2, 3])
 
         assert result == {
@@ -159,7 +159,7 @@ class TestEnrichArticles:
 
     def test_error_bd(self):
         """Error de BD devuelve strings vacíos para todos."""
-        with patch("preview_enricher.sqlite3.connect", side_effect=sqlite3.Error("Disk full")):
+        with patch("informativo_raw.preview_enricher.sqlite3.connect", side_effect=sqlite3.Error("Disk full")):
             result = enrich_articles([1, 2, 3])
 
         assert result == {1: "", 2: "", 3: ""}
@@ -177,8 +177,8 @@ class TestEnrichArticles:
         cursor = self._mock_cursor([row])
         conn.cursor.return_value = cursor
 
-        with patch("preview_enricher.sqlite3.connect", return_value=conn):
-            with patch("preview_enricher.preview_utils.fetch_and_enrich") as mock_fetch:
+        with patch("informativo_raw.preview_enricher.sqlite3.connect", return_value=conn):
+            with patch("informativo_raw.preview_enricher.preview_utils.fetch_and_enrich") as mock_fetch:
                 enrich_articles([5], timeout=30)
 
         mock_fetch.assert_called_once_with("https://ejemplo.com/noticia", 30)
@@ -190,8 +190,8 @@ class TestEnrichArticles:
 
 
 class TestMainCLI:
-    @patch("preview_enricher.enrich_articles", return_value={1: "preview de prueba con contenido importante"})
-    @patch("preview_enricher.print", create=True)
+    @patch("informativo_raw.preview_enricher.enrich_articles", return_value={1: "preview de prueba con contenido importante"})
+    @patch("informativo_raw.preview_enricher.print", create=True)
     def test_json_output(self, mock_print, mock_enrich):
         """Salida JSON por default."""
         testargs = ["preview_enricher.py", "--ids", "1"]
@@ -203,8 +203,8 @@ class TestMainCLI:
         parsed = json.loads(output)
         assert parsed == {"1": "preview de prueba con contenido importante"}
 
-    @patch("preview_enricher.enrich_articles", return_value={1: "preview con comillas \"dobles\" y texto"})
-    @patch("preview_enricher.print", create=True)
+    @patch("informativo_raw.preview_enricher.enrich_articles", return_value={1: "preview con comillas \"dobles\" y texto"})
+    @patch("informativo_raw.preview_enricher.print", create=True)
     def test_csv_output_escaping(self, mock_print, mock_enrich):
         """Salida CSV escapa comillas dobles."""
         testargs = ["preview_enricher.py", "--ids", "1", "--output", "csv"]
@@ -215,8 +215,8 @@ class TestMainCLI:
         output = mock_print.call_args[0][0]
         assert '1,"preview con comillas ""dobles"" y texto"' == output
 
-    @patch("preview_enricher.enrich_articles", return_value={})
-    @patch("preview_enricher.print", create=True)
+    @patch("informativo_raw.preview_enricher.enrich_articles", return_value={})
+    @patch("informativo_raw.preview_enricher.print", create=True)
     def test_csv_output_vacio(self, mock_print, mock_enrich):
         """CSV con resultado vacío."""
         testargs = ["preview_enricher.py", "--ids", "999", "--output", "csv"]
@@ -225,8 +225,8 @@ class TestMainCLI:
 
         mock_print.assert_not_called()
 
-    @patch("preview_enricher.enrich_articles", return_value={1: "preview uno", 2: "preview dos"})
-    @patch("preview_enricher.print", create=True)
+    @patch("informativo_raw.preview_enricher.enrich_articles", return_value={1: "preview uno", 2: "preview dos"})
+    @patch("informativo_raw.preview_enricher.print", create=True)
     def test_csv_multiple(self, mock_print, mock_enrich):
         """CSV con múltiples artículos."""
         testargs = ["preview_enricher.py", "--ids", "1,2", "--output", "csv"]
@@ -238,8 +238,8 @@ class TestMainCLI:
         assert '1,"preview uno"' in outputs
         assert '2,"preview dos"' in outputs
 
-    @patch("preview_enricher.sys.exit", side_effect=SystemExit(1))
-    @patch("preview_enricher.print", create=True)
+    @patch("informativo_raw.preview_enricher.sys.exit", side_effect=SystemExit(1))
+    @patch("informativo_raw.preview_enricher.print", create=True)
     def test_ids_invalidos(self, mock_print, mock_exit):
         """IDs no numéricos producen error."""
         testargs = ["preview_enricher.py", "--ids", "abc,def"]
@@ -251,8 +251,8 @@ class TestMainCLI:
         error_output = mock_print.call_args[0][0]
         assert "error" in error_output.lower()
 
-    @patch("preview_enricher.enrich_articles", return_value={1: "preview con contenido relevante"})
-    @patch("preview_enricher.print", create=True)
+    @patch("informativo_raw.preview_enricher.enrich_articles", return_value={1: "preview con contenido relevante"})
+    @patch("informativo_raw.preview_enricher.print", create=True)
     def test_timeout_personalizado(self, mock_print, mock_enrich):
         """--timeout se pasa a enrich_articles."""
         testargs = ["preview_enricher.py", "--ids", "1", "--timeout", "30"]
@@ -261,8 +261,8 @@ class TestMainCLI:
 
         mock_enrich.assert_called_once_with([1], timeout=30)
 
-    @patch("preview_enricher.enrich_articles", return_value={1: "preview A", 2: "preview B"})
-    @patch("preview_enricher.print", create=True)
+    @patch("informativo_raw.preview_enricher.enrich_articles", return_value={1: "preview A", 2: "preview B"})
+    @patch("informativo_raw.preview_enricher.print", create=True)
     def test_json_multiples_ids(self, mock_print, mock_enrich):
         """Varios IDs en JSON."""
         testargs = ["preview_enricher.py", "--ids", "1,2"]

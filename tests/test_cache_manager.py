@@ -6,7 +6,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 # Use a temp cache file so we don't corrupt the real one
-import cache_manager as cm
+import informativo_raw.cache_manager as cm
 cm.CACHE_PATH = "/tmp/test_article_cache.json"
 
 # Clean slate

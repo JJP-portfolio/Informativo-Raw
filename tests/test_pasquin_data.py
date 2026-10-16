@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from datetime import datetime
 
-from pasquin_data import (
+from informativo_raw.pasquin_data import (
     formato_fecha_es,
     es_religion,
     clasificar_articulo,
@@ -124,7 +124,7 @@ def test_clasificar_temperley_no_deporte():
         preview="La empresa Express Beer confirmó 220 despidos en su planta",
         source="INFOGREMIALES",
     )
-    from pasquin_data import es_articulo_valido
+    from informativo_raw.pasquin_data import es_articulo_valido
     es_articulo_valido(a)
     sec = clasificar_articulo(a)
     assert sec != "DEPORTES"
@@ -136,7 +136,7 @@ def test_clasificar_sarmiento_no_deporte():
         preview="El gobernador inauguró la nueva estación de tren Sarmiento",
         source="LANACION",
     )
-    from pasquin_data import es_articulo_valido
+    from informativo_raw.pasquin_data import es_articulo_valido
     es_articulo_valido(a)
     sec = clasificar_articulo(a)
     assert sec != "DEPORTES"
@@ -148,7 +148,7 @@ def test_clasificar_banfield_no_deporte():
         preview="El intendente inauguró un comedor escolar en Banfield",
         source="ANDIGITAL",
     )
-    from pasquin_data import es_articulo_valido
+    from informativo_raw.pasquin_data import es_articulo_valido
     es_articulo_valido(a)
     sec = clasificar_articulo(a)
     assert sec != "DEPORTES"
@@ -161,7 +161,7 @@ def test_clasificar_deporte_con_contexto():
         source="CLARIN",
         category="deportes",
     )
-    from pasquin_data import es_articulo_valido
+    from informativo_raw.pasquin_data import es_articulo_valido
     es_articulo_valido(a)
     sec = clasificar_articulo(a)
     assert sec == "DEPORTES"
@@ -263,10 +263,10 @@ def test_date_con_formato_iso():
 def test_date_por_defecto_no_obligatorio():
     """No pasar --date no causa SystemExit (default today)."""
     with patch('sys.argv', ['pasquin_data.py', '--limit', '1', '--json']):
-        with patch('pasquin_data.fetch_latest_articles') as mock_fetch:
+        with patch('informativo_raw.pasquin_data.fetch_latest_articles') as mock_fetch:
             mock_fetch.return_value = []
             try:
-                import pasquin_data
+                import informativo_raw.pasquin_data as pasquin_data
                 pasquin_data.main()
             except SystemExit:
                 pytest.fail("No debería lanzar SystemExit por falta de --date")
@@ -276,40 +276,40 @@ def test_date_por_defecto_no_obligatorio():
 
 def test_get_tier_label_cables():
     """Cables tienen etiqueta Cable."""
-    from pasquin_data import get_tier_label
+    from informativo_raw.pasquin_data import get_tier_label
     assert "Cable" in get_tier_label("AP")
     assert "Cable" in get_tier_label("EFE")
 
 def test_get_tier_label_comunitarias():
     """Comunitarias tienen etiqueta Comunitaria."""
-    from pasquin_data import get_tier_label
+    from informativo_raw.pasquin_data import get_tier_label
     assert "Comunitaria" in get_tier_label("ANRED")
     assert "Comunitaria" in get_tier_label("LAVACA")
 
 def test_get_tier_label_mainstream():
     """Mainstream tienen etiqueta Mainstream."""
-    from pasquin_data import get_tier_label
+    from informativo_raw.pasquin_data import get_tier_label
     assert "Mainstream" in get_tier_label("CLARIN")
     assert "Mainstream" in get_tier_label("PAGINA12")
 
 def test_get_tier_label_unknown():
     """Fuente desconocida → etiqueta General."""
-    from pasquin_data import get_tier_label
+    from informativo_raw.pasquin_data import get_tier_label
     assert "General" in get_tier_label("UNKNOWN")
 
 def test_get_tier_label_infobae():
     """Infobae tiene etiqueta Infobae."""
-    from pasquin_data import get_tier_label
+    from informativo_raw.pasquin_data import get_tier_label
     assert "Infobae" in get_tier_label("INFOBAE")
 
 def test_get_tier_label_secundarias():
     """Secundarias tienen etiqueta Secundaria."""
-    from pasquin_data import get_tier_label
+    from informativo_raw.pasquin_data import get_tier_label
     assert "Secundaria" in get_tier_label("RT")
 
 def test_articulo_to_dict_tier_label():
     """_articulo_to_dict incluye _tier_label."""
-    from pasquin_data import _articulo_to_dict
+    from informativo_raw.pasquin_data import _articulo_to_dict
     a = _articulo_to_dict({"id": 1, "title": "Test", "preview": "Prev", "source": "AP", "url": "https://test.com"})
     assert "_tier_label" in a
     assert "Cable" in a["_tier_label"]
@@ -335,7 +335,7 @@ def _art_div(source: str, title: str = "", preview: str = "preview") -> dict:
 
 def test_seleccion_diversa_grupos_economicos():
     """Fuentes del mismo grupo económico se limitan."""
-    from pasquin_data import _seleccion_diversa
+    from informativo_raw.pasquin_data import _seleccion_diversa
     arts = [
         _art_div("CLARIN", "Noticia 1 Clarín"),
         _art_div("CLARIN", "Noticia 2 Clarín"),
@@ -354,7 +354,7 @@ def test_seleccion_diversa_grupos_economicos():
 
 def test_seleccion_diversa_infobae_limite_1():
     """Infobae tiene cupo máximo de 1 artículo."""
-    from pasquin_data import _seleccion_diversa
+    from informativo_raw.pasquin_data import _seleccion_diversa
     arts = [
         _art_div("INFOBAE", "Infobae 1"),
         _art_div("INFOBAE", "Infobae 2"),
@@ -369,7 +369,7 @@ def test_seleccion_diversa_infobae_limite_1():
 def test_seleccion_diversa_respeta_cupo_total():
     """El cupo total limita la cantidad devuelta.
     Con múltiples grupos, se respeta el cupo total."""
-    from pasquin_data import _seleccion_diversa
+    from informativo_raw.pasquin_data import _seleccion_diversa
     arts = [
         _art_div("NA", f"NA {i}") for i in range(3)
     ] + [
@@ -383,14 +383,14 @@ def test_seleccion_diversa_respeta_cupo_total():
 
 def test_seleccion_diversa_vacio():
     """Lista vacía o cupo 0 devuelve lista vacía."""
-    from pasquin_data import _seleccion_diversa
+    from informativo_raw.pasquin_data import _seleccion_diversa
     assert _seleccion_diversa([], cupo=5) == []
     assert _seleccion_diversa([_art_div("NA")], cupo=0) == []
 
 
 def test_seleccion_diversa_round_robin():
     """Round-robin entre grupos: alterna fuentes independientes."""
-    from pasquin_data import _seleccion_diversa
+    from informativo_raw.pasquin_data import _seleccion_diversa
     arts = [
         _art_div("NA", "NA 1"),
         _art_div("NA", "NA 2"),
@@ -411,7 +411,7 @@ def test_seleccion_diversa_round_robin():
 
 def test_seleccion_diversa_c5n_perfil_mismo_grupo():
     """C5N y PERFIL tienen grupos económicos asignados."""
-    from pasquin_data import _seleccion_diversa
+    from informativo_raw.pasquin_data import _seleccion_diversa
     arts = [
         _art_div("C5N", "C5N 1"),
         _art_div("C5N", "C5N 2"),
@@ -430,7 +430,7 @@ def test_seleccion_diversa_c5n_perfil_mismo_grupo():
 
 def test_seleccion_diversa_ordena_por_preview():
     """Dentro del mismo grupo, el artículo con preview más largo va primero."""
-    from pasquin_data import _seleccion_diversa
+    from informativo_raw.pasquin_data import _seleccion_diversa
     arts = [
         _art_div("NA", "Corto", preview="corto"),
         _art_div("NA", "Largo", preview="un preview mucho más largo para testing"),
@@ -445,7 +445,7 @@ def test_seleccion_diversa_ordena_por_preview():
 
 def test_seleccion_diversa_prioriza_mejor_tier():
     """Grupos ordenados por mejor tier primero (cables antes que mainstream)."""
-    from pasquin_data import _seleccion_diversa
+    from informativo_raw.pasquin_data import _seleccion_diversa
     arts = [
         _art_div("CLARIN", "Clarín"),
         _art_div("NA", "NA"),

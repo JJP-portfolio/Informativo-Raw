@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from unittest.mock import patch, MagicMock
-from formatear_investigacion import (
+from informativo_raw.publisher.formatear_investigacion import (
     build_informe,
     build_cronica,
     build_narrativo,
@@ -307,7 +307,7 @@ class TestRawFlag:
     def test_raw_flag_accepted_by_argparse(self):
         """--raw debe ser aceptado por argparse."""
         import argparse
-        from formatear_investigacion import main as _  # noqa: import triggers argparse
+        import informativo_raw.main as main  # noqa: import triggers argparse
         # Probamos que argparse acepte --raw sin error
         parser = argparse.ArgumentParser()
         parser.add_argument("url", nargs="+")

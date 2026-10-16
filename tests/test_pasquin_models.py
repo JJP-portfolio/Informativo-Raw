@@ -4,7 +4,7 @@ import sys
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from pasquin_models import (
+from informativo_raw.pasquin_models import (
     ArticuloPasquin,
     PasquinOutput,
     PicaditoOutput,

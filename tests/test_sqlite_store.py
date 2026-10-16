@@ -13,7 +13,7 @@ class TestSqliteStore:
     @pytest.fixture
     def store(self):
         """Crea un SqliteStore temporal para cada test."""
-        from storage.sqlite_store import SqliteStore
+        from informativo_raw.storage.sqlite_store import SqliteStore
         tmpdir = tempfile.mkdtemp()
         db_path = os.path.join(tmpdir, "test.db")
         return SqliteStore(db_path)
@@ -239,7 +239,7 @@ class TestSqliteStore:
 class TestWalMode:
     def test_journal_mode_wal_persistent(self):
         """WAL mode se mantiene en DB persistente."""
-        from storage.sqlite_store import SqliteStore
+        from informativo_raw.storage.sqlite_store import SqliteStore
         import tempfile
         tmpdir = tempfile.mkdtemp()
         db_path = os.path.join(tmpdir, "wal_test.db")
@@ -258,7 +258,7 @@ class TestSqliteStoreQueries:
 
     @pytest.fixture
     def store(self):
-        from storage.sqlite_store import SqliteStore
+        from informativo_raw.storage.sqlite_store import SqliteStore
         import tempfile
         tmpdir = tempfile.mkdtemp()
         db_path = os.path.join(tmpdir, "test.db")
@@ -339,7 +339,7 @@ class TestSqliteStoreFactchecks:
 
     @pytest.fixture
     def store(self):
-        from storage.sqlite_store import SqliteStore
+        from informativo_raw.storage.sqlite_store import SqliteStore
         import tempfile
         tmpdir = tempfile.mkdtemp()
         db_path = os.path.join(tmpdir, "test.db")
@@ -425,7 +425,7 @@ class TestSqliteStoreFactchecks:
 class TestFilterCache:
     @pytest.fixture
     def store(self):
-        from storage.sqlite_store import SqliteStore
+        from informativo_raw.storage.sqlite_store import SqliteStore
         import tempfile
         tmpdir = tempfile.mkdtemp()
         db_path = os.path.join(tmpdir, "filter_cache.db")
