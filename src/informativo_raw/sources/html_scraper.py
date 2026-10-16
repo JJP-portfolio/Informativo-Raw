@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
     "TELEPUBLICA_SUR", "PANAPRESS", "ANADOLU",
     # Julio 2026 — Medios alternativos latinoamericanos
     "REBELION",
+    # Agenda institucional
+    "DIPUTADOS_NOV", "DIPUTADOS_DIP",
 
 ])
 class HtmlScraperSource(BaseSource):
@@ -67,6 +69,10 @@ class HtmlScraperSource(BaseSource):
         for tag in candidates:
             title_el = tag.select_one(title_sel) if title_sel else tag.find(["h1", "h2", "h3"])
             link_el = tag.select_one(link_sel) if link_sel else tag.find("a")
+            if tag.name == "a":
+                link_el = tag
+                if not title_el:
+                    title_el = tag
 
             if not title_el and not link_el:
                 continue

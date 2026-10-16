@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 @register_source("EFE")
 class EfeSource(BaseSource):
     HOME_URL = "https://efe.com/"
-    NEWS_URL = "https://efe.com/ultimas-noticias/"
+    NEWS_URL = "https://efe.com/mundo/"
 
     def fetch_html(self, url: str) -> str | None:
         try:

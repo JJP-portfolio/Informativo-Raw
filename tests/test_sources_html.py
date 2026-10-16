@@ -327,3 +327,30 @@ class TestEdgeCases:
         assert len(articles) == 2
         assert articles[0]["url"] == "http://test.com/article/1"
         assert articles[1]["url"] == "http://test.com/article/2"
+
+    def test_extract_articles_direct_link_candidates(self):
+        html = """
+        <a href="/prensa/noticia/UNA-NOTICIA">
+            Una noticia institucional de prueba
+        </a>
+        """
+        source = HtmlScraperSource(
+            "DIPUTADOS_NOV",
+            {
+                "url": "https://www.hcdn.gob.ar/prensa/",
+                "article_selector": "a[href*='/prensa/noticia/']",
+                "title_selector": "",
+                "link_selector": "",
+            },
+        )
+
+        articles = source.extract_articles(html, source.config["url"])
+
+        assert articles == [{
+            "title": "Una noticia institucional de prueba",
+            "url": "https://www.hcdn.gob.ar/prensa/noticia/UNA-NOTICIA",
+            "preview": "",
+            "category": "",
+            "author": "",
+            "published_at": "",
+        }]
