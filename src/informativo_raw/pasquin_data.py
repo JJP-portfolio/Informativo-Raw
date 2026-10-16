@@ -22,6 +22,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pub
 
 from informativo_raw.config import DB_PATH, SOURCES, USER_AGENT
 from informativo_raw.storage.sqlite_store import SqliteStore
+from informativo_raw.pasquin_sections import (
+    armar_sections as _armar_sections,
+    nombre_seccion as _resolver_nombre_seccion,
+    resumir_para_cadena as _resumir_para_cadena,
+)
 from informativo_raw.filter_engine import (
     es_farandula, es_lifestyle, es_soft_news, es_publinota, es_clickbait,
     es_deporte_importante, es_geopolitica,
@@ -899,47 +904,17 @@ def get_tier_label(source_key: str) -> str:
 
 def armar_sections(articles: list[dict], section_mode: str = "generic",
                    section_override: dict[str, str] | None = None) -> dict:
-    """Arma secciones, aplicando override si se especifica.
-    
-    Args:
-        articles: Lista de artículos.
-        section_mode: Modo de nombres de sección.
-        section_override: Dict {id_str: section_name} para forzar sección manual.
-            Ej: {"58411": "NACIONALES", "58398": "NACIONALES"}
-    """
-    sections = {s: [] for s in SECTION_ORDER}
-    sections["GENERAL"] = []
-
-    for a in articles:
-        aid = str(a["id"])
-        if section_override and aid in section_override:
-            sec = section_override[aid].upper().replace(" ", "_").replace("/", "_")
-        else:
-            sec = clasificar_articulo(a)
-        if sec not in sections:
-            sections[sec] = []
-        sections[sec].append(a)
-
-    return sections
+    return _armar_sections(
+        articles,
+        section_mode,
+        section_override,
+        section_order=SECTION_ORDER,
+        classifier=clasificar_articulo,
+    )
 
 
 def resumir_para_cadena(sections: dict) -> list[str]:
-    prioridad = []
-    for sec in ["NACIONALES", "PROVINCIAL_AMBA", "INTERNACIONALES", "ZONA OESTE", "DEPORTES", "VERIFICACION"]:
-        prioridad.extend(sections.get(sec, []))
-
-    headlines = []
-    for a in prioridad:
-        titulo = (a.get("title") or "").strip()
-        partes = [p.strip() for p in titulo.split(":", 1) if p.strip()]
-        hl = partes[0] if len(partes) > 1 else titulo
-        hl = hl.strip().strip("\"'")
-        if hl and 20 < len(hl) < 150:
-            headlines.append(hl)
-            if len(headlines) >= 4:
-                break
-
-    return headlines
+    return _resumir_para_cadena(sections)
 
 
 def _do_coverage_report(articles: list[dict], as_json: bool = False):
@@ -1160,7 +1135,7 @@ def _do_quality_report(store: SqliteStore, hours: int = 72, as_json: bool = Fals
 
 
 def _nombre_seccion(sec: str, section_mode: str) -> str:
-    return SECTION_NAMES_MAP.get(section_mode, SECTION_NAMES_MAP["generic"]).get(sec, sec)
+    return _resolver_nombre_seccion(sec, section_mode, SECTION_NAMES_MAP)
 
 
 # ── Output ──────────────────────────────────────────────────────────────────
