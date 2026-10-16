@@ -120,3 +120,59 @@ def _limpiar_preview(text: str) -> str:
     text = _re.sub(r'^\s*[^,\n]+,\s*\d{1,2}\s+\w+\s+\(\w+\)\s*[–\-]\s*', '', text)
     text = _re.sub(r'^\s*\([^)]*\)\s*[–\-]\s*', '', text)
     return text.strip()
+
+
+def claves_seccion(
+    sections: dict,
+    aliases: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """Map internal section names to the keys present in a payload."""
+    aliases = aliases or {}
+    registry: dict[str, str] = {}
+    for section_key in sections:
+        normalized = section_key.upper().replace(" / ", "_").replace(" ", "_").replace("/", "_")
+        registry[normalized] = section_key
+        if section_key in aliases:
+            registry[aliases[section_key]] = section_key
+
+    return {
+        internal: (
+            internal
+            if internal in sections
+            else registry.get(internal, internal)
+        )
+        for internal in INTERNAL_SECTIONS
+    }
+
+
+def generar_cadena(data: dict, aliases: dict[str, str] | None = None) -> str:
+    """Build the short headline chain used by Telegram and WhatsApp."""
+    custom = data.get("_cadena")
+    if custom and isinstance(custom, str) and custom.strip():
+        return custom.strip()[:800]
+
+    parts = []
+    sections = data.get("sections", {})
+    keys = claves_seccion(sections, aliases)
+    for section in ["NACIONALES", "INTERNACIONALES", "PROVINCIAL_AMBA", "PROVINCIAL"]:
+        articles = sections.get(keys.get(section, section), [])
+        for article in articles[:1]:
+            title = (article.get("title") or "").strip().strip("\"'")
+            if title:
+                parts.append(_truncar(title, 80))
+            break
+    if not parts:
+        return ""
+    return ", ".join(parts[:3])[:297]
+
+
+def extraer_fuentes(data: dict) -> list[str]:
+    """Extract unique, alphabetically sorted source names."""
+    sources: set[str] = set()
+    for articles in data.get("sections", {}).values():
+        for article in articles:
+            for source in article.get("source", "").upper().split(", "):
+                source = source.strip()
+                if source:
+                    sources.add(source)
+    return sorted(sources)

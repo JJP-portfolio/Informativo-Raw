@@ -13,6 +13,7 @@ from datetime import datetime
 
 from informativo_raw.publisher.formatear_utils import (
     _markers, _truncar, _format_fecha, _limpiar_preview,
+    claves_seccion, generar_cadena, extraer_fuentes,
     SECTION_EMOJIS, SECTION_ORDER, INTERNAL_SECTIONS,
     tiene_deportes_arg,
 )
@@ -26,71 +27,20 @@ WHATSAPP_LINK = "https://chat.whatsapp.com/INFORMATIVORAW"
 FOOTER = ""
 
 
-# Mapeo inverso: nombres genéricos → nombres internos
-# Ej: cuando pasquin_data.py se usa con --section-names generic,
-# ZONA OESTE aparece como "LOCALES" en el JSON.
-_GENERIC_TO_INTERNAL = {
-    "LOCALES": "ZONA OESTE",
-}
+# Compatibility helpers retained for existing callers.
+_GENERIC_TO_INTERNAL = {"LOCALES": "ZONA OESTE"}
+
 
 def _claves_seccion(sections: dict) -> dict[str, str]:
-    """Mapea claves internas a las claves reales del JSON (display names).
-    Ej: PROVINCIAL_AMBA → 'PROVINCIAL / AMBA' si existe en el JSON.
-    
-    También maneja nombres genéricos (--section-names generic) como LOCALES → ZONA OESTE."""
-    registry: dict[str, str] = {}
-    for sk in sections:
-        normalized = sk.upper().replace(" / ", "_").replace(" ", "_").replace("/", "_")
-        registry[normalized] = sk
-        # Registrar alias si es un nombre genérico
-        if sk in _GENERIC_TO_INTERNAL:
-            alias = _GENERIC_TO_INTERNAL[sk]
-            registry[alias] = sk
-    m = {}
-    for k in INTERNAL_SECTIONS:
-        if k in sections:
-            m[k] = k
-        elif k in registry:
-            m[k] = registry[k]
-        else:
-            m[k] = k
-    return m
+    return claves_seccion(sections, {"LOCALES": "ZONA OESTE"})
 
 
 def _generar_cadena(data: dict) -> str:
-    # If a custom _cadena is provided in the JSON, use it directly
-    custom = data.get("_cadena")
-    if custom and isinstance(custom, str) and custom.strip():
-        return custom.strip()[:800]
-    
-    partes = []
-    sections = data.get("sections", {})
-    claves = _claves_seccion(sections)
-    for sec in ["NACIONALES", "INTERNACIONALES", "PROVINCIAL_AMBA", "PROVINCIAL"]:
-        arts = sections.get(claves.get(sec, sec), [])
-        for a in arts[:1]:
-            t = (a.get("title") or "").strip()
-            t = t.strip("\"'")
-            if t:
-                partes.append(_truncar(t, 80))
-            break
-    if not partes:
-        return ""
-    cadena = ", ".join(partes[:3])
-    return cadena[:297]
+    return generar_cadena(data, {"LOCALES": "ZONA OESTE"})
 
 
 def _extraer_fuentes(data: dict) -> list[str]:
-    """Extrae fuentes unicas de todos los articulos, ordenadas alfabeticamente."""
-    sources: set[str] = set()
-    sections = data.get("sections", {})
-    for articulos in sections.values():
-        for a in articulos:
-            for s in a.get("source", "").upper().split(", "):
-                s = s.strip()
-                if s:
-                    sources.add(s)
-    return sorted(sources)
+    return extraer_fuentes(data)
 
 
 def generar_segundo_mensaje(data: dict) -> str:

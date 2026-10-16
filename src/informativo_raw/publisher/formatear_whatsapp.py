@@ -26,6 +26,7 @@ from datetime import datetime
 
 from informativo_raw.publisher.formatear_utils import (
     _markers, _truncar, _format_fecha, _limpiar_preview,
+    claves_seccion, generar_cadena, extraer_fuentes,
     SECTION_EMOJIS, SECTION_ORDER, INTERNAL_SECTIONS,
     tiene_deportes_arg,
 )
@@ -37,40 +38,15 @@ WHATSAPP_LINK = "https://chat.whatsapp.com/INFORMATIVORAW"
 
 
 def _claves_seccion(sections: dict) -> dict[str, str]:
-    registry: dict[str, str] = {}
-    for sk in sections:
-        normalized = sk.upper().replace(" / ", "_").replace(" ", "_").replace("/", "_")
-        registry[normalized] = sk
-    m = {}
-    for k in INTERNAL_SECTIONS:
-        if k in sections:
-            m[k] = k
-        elif k in registry:
-            m[k] = registry[k]
-        else:
-            m[k] = k
-    return m
+    return claves_seccion(sections)
 
 
 def _generar_cadena(data: dict) -> str:
-    custom = data.get("_cadena")
-    if custom and isinstance(custom, str) and custom.strip():
-        return custom.strip()[:800]
-    partes = []
-    sections = data.get("sections", {})
-    claves = _claves_seccion(sections)
-    for sec in ["NACIONALES", "INTERNACIONALES", "PROVINCIAL_AMBA", "PROVINCIAL"]:
-        arts = sections.get(claves.get(sec, sec), [])
-        for a in arts[:1]:
-            t = (a.get("title") or "").strip()
-            t = t.strip("\"'")
-            if t:
-                partes.append(_truncar(t, 80))
-            break
-    if not partes:
-        return ""
-    cadena = ", ".join(partes[:3])
-    return cadena[:297]
+    return generar_cadena(data)
+
+
+def _extraer_fuentes(data: dict) -> list[str]:
+    return extraer_fuentes(data)
 
 
 def _generar_cierre_whatsapp() -> str:
