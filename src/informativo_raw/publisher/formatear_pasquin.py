@@ -18,7 +18,7 @@ from informativo_raw.publisher.formatear_utils import (
     tiene_deportes_arg,
 )
 from informativo_raw.publisher.clima_smn import generar_bloque_clima
-from informativo_raw.config import DB_PATH
+from informativo_raw.config import DB_PATH, PUBLISHER_RUNTIME_DIR
 from informativo_raw.hitl import HitlStore
 
 TELEGRAM_MAX = 4096
@@ -217,10 +217,7 @@ def formatear(data: dict) -> str:
     return "\n".join(lines)
 
 
-SEGUNDO_MENSAJE_PATH = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "segundo_mensaje.txt",
-)
+SEGUNDO_MENSAJE_PATH = os.path.join(str(PUBLISHER_RUNTIME_DIR), "segundo_mensaje.txt")
 
 
 def main():

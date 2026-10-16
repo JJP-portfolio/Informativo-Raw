@@ -7,7 +7,7 @@ investigación de hilos de X/Twitter (MEPT) con OCR y transcripción de audio, y
 bot de suscripciones con sistema de pagos.
 
 Automatización completa de principio a fin: el mismo sistema scrapea, clasifica,
-filtra, redacta, publica y archiva. Más de **780 tests**.
+filtra, redacta, publica y archiva. Más de **800 tests**.
 
 ## Componentes
 
@@ -22,7 +22,7 @@ filtra, redacta, publica y archiva. Más de **780 tests**.
 | `api.py` | API REST (FastAPI) sobre la base de noticias |
 | `publisher/` | Formateo y publicación: pasquín Telegram, WhatsApp, clima SMN, MEPT |
 | `sources/` | 20+ scrapers: RSS genérico, HTML con selectores, custom (anred, casarosada, senado, fm_transito) |
-| `tests/` | 780+ tests de las funciones críticas |
+| `tests/` | 800+ tests de las funciones críticas |
 
 ## Arquitectura
 
@@ -54,8 +54,8 @@ filtra, redacta, publica y archiva. Más de **780 tests**.
 - **Bot de suscripciones** (`publisher/bot_suscripciones.py`): validación de pagos
   por Mercado Pago, sistema de tiers según monto, activación por admin.
 - **Clima nacional** (`publisher/clima_smn.py`): API pública del SMN, 5 regiones.
-- **Pipeline state machine** (`scripts/pipeline_state.py`): tracking de estado de
-  cada pipeline con HITL (human-in-the-loop) obligatorio.
+- **HITL editorial persistente** (`hitl.py`): revisión humana reanudable, decisiones
+  idempotentes, hash del borrador y barrera obligatoria antes de publicar.
 
 ## Uso
 
@@ -86,6 +86,34 @@ El scraper programado por systemd deja un reporte de estado por fuente en
 `error` u `omitted`, junto con artículos encontrados, artículos guardados y el
 motivo de los errores u omisiones. El directorio `runtime/` contiene
 únicamente datos operativos y no se versiona.
+
+## Flujo editorial HITL
+
+La publicación no está conectada automáticamente al timer del scraper. El flujo
+manual recomendado es:
+
+```bash
+# 1. Seleccionar candidatos y revisar cada artículo
+.venv/bin/python pasquin_data.py --limit 15 --review --json \
+  > /tmp/pasquin.json
+
+# 2. Generar el borrador; conserva el run HITL y lo deja listo para publicar
+.venv/bin/python src/informativo_raw/publisher/formatear_pasquin.py \
+  < /tmp/pasquin.json > runtime/publisher/borrador.txt
+
+# 3. Si la revisión se interrumpe, reanudar usando el ID informado por stderr
+.venv/bin/python pasquin_data.py --resume-run RUN_ID --json \
+  > /tmp/pasquin.json
+
+# 4. Publicar solo después de la aprobación
+.venv/bin/python -m informativo_raw.publisher.publish
+```
+
+Las decisiones y estados se guardan en SQLite. El publicador verifica que el
+borrador sea exactamente el que fue renderizado después de la aprobación; si
+fue alterado o no tiene un run HITL aprobado, la publicación se bloquea. Usá
+`publish.py --preview` para inspeccionar un borrador sin ejecutar el gate ni
+enviar nada.
 
 ## Stack
 
