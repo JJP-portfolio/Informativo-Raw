@@ -405,15 +405,6 @@ def main():
         print(f"\n--- {len(pasquin_text)} caracteres ---")
         return
 
-    authorization = HitlStore(DB_PATH).authorize_publish(pasquin_text)
-    if not authorization:
-        logger.error(
-            "Publicación bloqueada: no existe una aprobación HITL válida "
-            "para este borrador."
-        )
-        logger.error("Generá el borrador desde pasquin_data.py --review.")
-        sys.exit(1)
-
     today = datetime.now()
     date_str = format_date_es(today)
     date_iso = today.strftime("%Y-%m-%d")
@@ -471,6 +462,18 @@ def main():
                 logger.info("Segundo mensaje auto-generado desde clima_smn.py")
         except Exception as e:
             logger.warning("No se pudo auto-generar segundo mensaje: %s", e)
+
+    authorization = HitlStore(DB_PATH).authorize_publish(
+        pasquin_text, segundo_text,
+    )
+    if not authorization:
+        logger.error(
+            "Publicación bloqueada: no existe una aprobación HITL válida "
+            "para este paquete."
+        )
+        logger.error("Generá el borrador desde pasquin_data.py --review.")
+        sys.exit(1)
+
     if segundo_text:
         segundo_ok = send_telegram(token, chat_id, segundo_text)
         if not segundo_ok:

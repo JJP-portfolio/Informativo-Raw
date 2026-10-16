@@ -6,8 +6,8 @@ distribuye en Telegram y WhatsApp como pasquín. Incluye un pipeline de
 investigación de hilos de X/Twitter (MEPT) con OCR y transcripción de audio, y un
 bot de suscripciones con sistema de pagos.
 
-Automatización completa de principio a fin: el mismo sistema scrapea, clasifica,
-filtra, redacta, publica y archiva. Más de **800 tests**.
+Pipeline automatizado de recolección y preparación, con revisión humana obligatoria
+antes de publicar. Más de **800 tests**.
 
 ## Componentes
 
@@ -93,8 +93,8 @@ La publicación no está conectada automáticamente al timer del scraper. El flu
 manual recomendado es:
 
 ```bash
-# 1. Seleccionar candidatos y revisar cada artículo
-.venv/bin/python pasquin_data.py --limit 15 --review --json \
+# 1. Seleccionar candidatos y revisarlos por tanda
+.venv/bin/python pasquin_data.py --limit 15 --review --review-batch --json \
   > /tmp/pasquin.json
 
 # 2. Generar el borrador; conserva el run HITL y lo deja listo para publicar
@@ -109,11 +109,12 @@ manual recomendado es:
 .venv/bin/python -m informativo_raw.publisher.publish
 ```
 
-Las decisiones y estados se guardan en SQLite. El publicador verifica que el
-borrador sea exactamente el que fue renderizado después de la aprobación; si
-fue alterado o no tiene un run HITL aprobado, la publicación se bloquea. Usá
-`publish.py --preview` para inspeccionar un borrador sin ejecutar el gate ni
-enviar nada.
+Las decisiones y estados se guardan en SQLite. Los estados son `review`,
+`approved`, `ready_to_publish` y `published`. El publicador verifica que el
+paquete —mensaje principal y segundo mensaje— sea exactamente el renderizado
+después de la aprobación; si fue alterado o no tiene un run HITL aprobado, la
+publicación se bloquea. Usá `publish.py --preview` para inspeccionar un borrador
+sin ejecutar el gate ni enviar nada.
 
 ## Stack
 

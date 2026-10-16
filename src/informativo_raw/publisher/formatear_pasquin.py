@@ -223,10 +223,16 @@ SEGUNDO_MENSAJE_PATH = os.path.join(str(PUBLISHER_RUNTIME_DIR), "segundo_mensaje
 def main():
     data = json.load(sys.stdin)
     texto = formatear(data)
+    segundo = generar_segundo_mensaje(data)
+    if segundo:
+        with open(SEGUNDO_MENSAJE_PATH, "w", encoding="utf-8") as f:
+            f.write(segundo)
     hitl_data = data.get("_hitl") or {}
     if hitl_data.get("run_id"):
         try:
-            HitlStore(DB_PATH).mark_rendered(hitl_data["run_id"], texto)
+            HitlStore(DB_PATH).mark_rendered(
+                hitl_data["run_id"], texto, segundo,
+            )
             sys.stderr.write(
                 f"HITL listo para publicar: {hitl_data['run_id']}\n"
             )
@@ -242,11 +248,7 @@ def main():
         sys.stderr.write(f"\u2713 Cabe en 1 mensaje de Telegram ({TELEGRAM_MAX - len(texto)} libres)\n")
 
     # Generar segundo mensaje: clima + fuentes + cierre ANCLA
-    segundo = generar_segundo_mensaje(data)
     if segundo:
-        # Escribir a archivo para que publish.py lo lea
-        with open(SEGUNDO_MENSAJE_PATH, "w", encoding="utf-8") as f:
-            f.write(segundo)
         sys.stderr.write("\n--SEGUNDO-MENSAJE--\n")
         sys.stderr.write(segundo + "\n")
         sys.stderr.write(f"\u2713 Segundo mensaje generado ({len(segundo)} caracteres) -> segundo_mensaje.txt\n")

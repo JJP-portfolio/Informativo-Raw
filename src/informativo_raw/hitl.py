@@ -64,6 +64,11 @@ class HitlStore:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_hitl_runs_status ON hitl_runs(status)"
             )
+            columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(hitl_runs)")
+            }
+            if "package_hash" not in columns:
+                conn.execute("ALTER TABLE hitl_runs ADD COLUMN package_hash TEXT")
             conn.commit()
 
     def create_run(self, candidate_ids: list[int], pipeline: str = "pasquin") -> dict:
@@ -171,35 +176,43 @@ class HitlStore:
         updated["approved_by"] = actor
         return updated
 
-    def mark_rendered(self, run_id: str, text: str) -> dict:
+    def mark_rendered(
+        self, run_id: str, text: str, second_message: str = "",
+    ) -> dict:
         run = self.get_run(run_id)
         if not run or run["status"] not in {APPROVED, READY_TO_PUBLISH}:
             raise ValueError("El borrador no tiene una aprobación HITL válida")
-        rendered_hash = _digest(text)
+        package_hash = _digest({
+            "main_message": text,
+            "second_message": second_message,
+        })
         if run["status"] == READY_TO_PUBLISH:
-            if run["rendered_hash"] == rendered_hash:
+            if run["package_hash"] == package_hash:
                 return run
-            raise ValueError("El borrador renderizado cambió después de la aprobación")
+            raise ValueError("El paquete renderizado cambió después de la aprobación")
         now = _now()
         with sqlite3.connect(self.db_path) as conn:
             conn.execute(
                 """UPDATE hitl_runs
-                   SET status=?, rendered_hash=?, updated_at=?
+                   SET status=?, rendered_hash=?, package_hash=?, updated_at=?
                    WHERE run_id=? AND status=?""",
-                (READY_TO_PUBLISH, rendered_hash, now, run_id, APPROVED),
+                (READY_TO_PUBLISH, package_hash, package_hash, now, run_id, APPROVED),
             )
             conn.commit()
         return self.get_run(run_id)
 
-    def authorize_publish(self, text: str) -> dict | None:
-        rendered_hash = _digest(text)
+    def authorize_publish(self, text: str, second_message: str = "") -> dict | None:
+        package_hash = _digest({
+            "main_message": text,
+            "second_message": second_message,
+        })
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute(
                 """SELECT * FROM hitl_runs
-                   WHERE status=? AND rendered_hash=?
+                   WHERE status=? AND package_hash=?
                    ORDER BY updated_at DESC LIMIT 1""",
-                (READY_TO_PUBLISH, rendered_hash),
+                (READY_TO_PUBLISH, package_hash),
             ).fetchone()
             return dict(row) if row else None
 

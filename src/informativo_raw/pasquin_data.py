@@ -608,7 +608,9 @@ def _do_dry_run(articles: list[dict], raw_count: int):
     print(f"{'─' * 50}")
 
 
-def _do_review(articles: list[dict], hitl: HitlStore, run_id: str) -> list[int]:
+def _do_review(
+    articles: list[dict], hitl: HitlStore, run_id: str, batch: bool = False,
+) -> list[int]:
     """Modo interactivo: pregunta artículo por artículo. Lee de stdin, escribe a stderr."""
     agrupados: dict[str, list[dict]] = {}
     for a in articles:
@@ -622,6 +624,54 @@ def _do_review(articles: list[dict], hitl: HitlStore, run_id: str) -> list[int]:
     print("📋 REVISIÓN — Seleccioná los artículos a incluir:", file=sys.stderr)
     print("   [y] sí    [N] no    [q] salir", file=sys.stderr)
     print("", file=sys.stderr)
+
+    if batch:
+        pendientes = []
+        for sec in SECTION_ORDER:
+            if sec not in agrupados:
+                continue
+            emoji = SECTION_EMOJIS.get(sec, "")
+            nombre = SECCION_NOMBRES.get(sec, sec)
+            print(f"{emoji} {nombre}", file=sys.stderr)
+            for a in agrupados[sec]:
+                aid = a["id"]
+                if aid in decisiones:
+                    estado = decisiones[aid]["decision"]
+                    print(f"  [{estado}] ID {aid} | {a.get('title', '').strip()[:90]}", file=sys.stderr)
+                    continue
+                pendientes.append(a)
+                preview = (a.get("preview") or "").strip()
+                print(f"  [?] ID {aid} | {a.get('title', '').strip()[:90]}", file=sys.stderr)
+                if preview:
+                    print(f"      ↓ {preview[:120]}", file=sys.stderr)
+        if pendientes:
+            print(
+                "\nDecisiones en el orden mostrado (ej: y,n,y): ",
+                end="", file=sys.stderr, flush=True,
+            )
+            respuestas = input().strip().lower().replace(" ", "").split(",")
+            if len(respuestas) == 1 and len(respuestas[0]) == len(pendientes):
+                respuestas = list(respuestas[0])
+            if len(respuestas) != len(pendientes):
+                print(
+                    f"  → Se esperaban {len(pendientes)} decisiones.",
+                    file=sys.stderr,
+                )
+                return []
+            for article, respuesta in zip(pendientes, respuestas):
+                if respuesta == "q":
+                    print("  → Revisión cancelada.", file=sys.stderr)
+                    return []
+                decision = "include" if respuesta == "y" else "omit"
+                hitl.record_decision(run_id, article["id"], decision)
+                if decision == "include":
+                    seleccionados.append(article["id"])
+        seleccionados.extend(
+            aid for aid, item in decisiones.items()
+            if item["decision"] == "include" and aid not in seleccionados
+        )
+        print(f"\n✓ Seleccionados: {len(seleccionados)} artículos", file=sys.stderr)
+        return seleccionados
 
     for sec in SECTION_ORDER:
         if sec not in agrupados:
@@ -821,6 +871,8 @@ def main():
                         help="Muestra detalle completo de un artículo por ID (DB + fetch URL)")
     parser.add_argument("--review", action="store_true",
                         help="Modo interactivo: pregunta artículo por artículo antes de incluir")
+    parser.add_argument("--review-batch", action="store_true",
+                        help="Modo HITL por tanda: muestra candidatos y recibe y/n en una línea")
     parser.add_argument("--resume-run", type=str, default="",
                         help="Reanudar un HITL run existente por su ID")
     parser.add_argument("--date", type=str, default="today",
@@ -958,7 +1010,9 @@ def main():
         else:
             run = hitl.create_run([a["id"] for a in articles])
             print(f"  HITL run: {run['run_id']}", file=sys.stderr)
-        selected_ids = _do_review(articles, hitl, run["run_id"])
+        selected_ids = _do_review(
+            articles, hitl, run["run_id"], batch=args.review_batch,
+        )
         if not selected_ids:
             print("❌ No se seleccionó ningún artículo.", file=sys.stderr)
             sys.exit(1)
