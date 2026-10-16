@@ -948,7 +948,9 @@ def main():
         _do_quality_report(store, hours=args.quality_hours, as_json=args.json)
         return
 
-    if args.ids:
+    if args.resume_run:
+        pass
+    elif args.ids:
         ids = [int(x.strip()) for x in args.ids.split(",") if x.strip()]
         raw_articles = fetch_articles_by_ids(ids)
     elif args.limit > 0:
