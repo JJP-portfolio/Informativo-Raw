@@ -637,7 +637,8 @@ def _do_review(articles: list[dict]) -> list[int]:
             print(f"\n  ID {aid} | {source} | {titulo}", file=sys.stderr)
             if preview:
                 print(f"  ↓ {preview[:150]}", file=sys.stderr)
-            respuesta = input("  ¿Incluir? [y/N/q] ").strip().lower()
+            print("  ¿Incluir? [y/N/q] ", end="", file=sys.stderr, flush=True)
+            respuesta = input().strip().lower()
             if respuesta == "q":
                 print("  → Revisión cancelada.", file=sys.stderr)
                 break
