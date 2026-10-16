@@ -1138,132 +1138,37 @@ def _nombre_seccion(sec: str, section_mode: str) -> str:
     return _resolver_nombre_seccion(sec, section_mode, SECTION_NAMES_MAP)
 
 
-# ── Output ──────────────────────────────────────────────────────────────────
+# ── Output (compatibility facade) ────────────────────────────────────────────
+
+from informativo_raw.pasquin_output import (
+    articulo_to_dict as _serialize_articulo,
+    output_human as _render_human,
+    output_json as _render_json,
+)
+
 
 def _articulo_to_dict(a: dict) -> dict:
-    d = {
-        "id": a["id"],
-        "title": (a.get("title") or "").strip(),
-        "preview": (a.get("preview") or "").strip(),
-        "source": a.get("source", ""),
-        "url": a.get("url", ""),
-        "category": a.get("category", ""),
-        "published_at": a.get("published_at", ""),
-        "_section_key": "",
-    }
-    if a.get("_posible_ia"):
-        d["_posible_ia"] = round(a["_posible_ia"], 2)
-    if a.get("_propaganda"):
-        d["_propaganda"] = a["_propaganda"]
-    if a.get("_desmentido"):
-        d["_desmentido"] = {
-            "title": a["_desmentido"].get("title", ""),
-            "verdict": a["_desmentido"].get("verdict", ""),
-        }
-    if a.get("_chequeado_ref"):
-        d["_chequeado_ref"] = {
-            "title": a["_chequeado_ref"].get("title", ""),
-            "verdict": a["_chequeado_ref"].get("verdict", ""),
-        }
-    if a.get("_cobertura_extra"):
-        d["_cobertura_extra"] = a["_cobertura_extra"]
-    if a.get("_femicidio"):
-        d["_femicidio"] = True
-    if a.get("_note"):
-        d["_note"] = True
-    # ── Metadatos de deduplicación ──
-    if a.get("_merged"):
-        d["_merged"] = True
-        d["_cluster_size"] = a["_cluster_size"]
-        d["_cluster_sources"] = a.get("_cluster_sources", [])
-        d["_cluster_ids"] = a.get("_cluster_ids", [])
-    # ── Etiqueta de transparencia (V3) ──
-    label = get_tier_label(a.get("source", ""))
-    if label:
-        d["_tier_label"] = label
-    return d
+    return _serialize_articulo(a, get_tier_label)
 
 
 def output_json(sections: dict, articles: list[dict], raw_count: int,
                 filtered_count: int, date_str: str, section_mode: str = "generic",
-                blindspots: list | None = None,
-                alt_first: bool = False):
-    data = {
-        "date": date_str,
-        "raw_count": raw_count,
-        "filtered_count": filtered_count,
-        "total_articles": len(articles),
-        "section_mode": section_mode,
-        "alt_first": alt_first,
-        "sections": {},
-    }
-    if blindspots:
-        data["_blindspots"] = blindspots
-    for sec_name in SECTION_ORDER:
-        sec_articles = sections.get(sec_name, [])
-        if not sec_articles:
-            continue
-        display_name = _nombre_seccion(sec_name, section_mode)
-        data["sections"][display_name] = [
-            _articulo_to_dict(a)
-            for a in sec_articles
-        ]
-
-    print(json.dumps(data, ensure_ascii=False, indent=2))
+                blindspots: list | None = None, alt_first: bool = False):
+    return _render_json(
+        sections, articles, raw_count, filtered_count, date_str, section_mode,
+        blindspots, alt_first, section_order=SECTION_ORDER,
+        section_namer=_nombre_seccion, tier_labeler=get_tier_label,
+    )
 
 
 def output_human(sections: dict, articles: list[dict], raw_count: int,
                  filtered_count: int, date_str: str, section_mode: str = "generic",
                  blindspots: list | None = None):
-    print(f"Fecha: {date_str}")
-    print(f"Artículos: {len(articles)} ({raw_count} brutos, {filtered_count} filtrados)")
-    print()
-    for sec_name in SECTION_ORDER:
-        sec_articles = sections.get(sec_name, [])
-        if not sec_articles:
-            continue
-        display_name = _nombre_seccion(sec_name, section_mode)
-        print(f"── {display_name} ({len(sec_articles)}) ──")
-        for a in sec_articles:
-            titulo = (a.get("title") or "").strip()
-            if len(titulo) > 100:
-                titulo = titulo[:97] + "..."
-            markers = ""
-            if a.get("_propaganda"):
-                markers += " ⚠️"
-            if a.get("_posible_ia"):
-                markers += " 🤖"
-            if a.get("_desmentido"):
-                markers += " ❌"
-            if a.get("_chequeado_ref"):
-                markers += " ✅"
-            if a.get("_merged") and a.get("_cluster_size", 1) > 1:
-                sources = a.get("_cluster_sources", [])
-                srcs = ", ".join(sources[:5])
-                if len(sources) > 5:
-                    srcs += f"…(+{len(sources)-5})"
-                markers += f" 🔗({a['_cluster_size']}): {srcs}"
-            print(f"  {a['id']:>5}  [{a.get('source',''):<12}] {titulo}{markers}")
-        print()
-    if blindspots:
-        print(f"\n{'─' * 50}")
-        print(f"🔍 BLINDSPOTS — {len(blindspots)} temas que mainstream no cubre")
-        print(f"{'─' * 50}")
-        for bs in blindspots[:5]:
-            print(f"  • {bs.get('titulo', '')[:90]}")
-            print(f"    Fuente: {bs.get('fuente_alternativa', '?')}")
-        if len(blindspots) > 5:
-            print(f"  … y {len(blindspots) - 5} más")
-        print()
+    return _render_human(
+        sections, articles, raw_count, filtered_count, date_str, section_mode,
+        blindspots, section_order=SECTION_ORDER, section_namer=_nombre_seccion,
+    )
 
-    print("IDs por sección:")
-    for sec_name in SECTION_ORDER:
-        sec_articles = sections.get(sec_name, [])
-        if sec_articles:
-            ids = [str(a["id"]) for a in sec_articles]
-            display_name = _nombre_seccion(sec_name, section_mode)
-            print(f"  {display_name}: {', '.join(ids)}")
-        print()
 
 
 # ── Main ────────────────────────────────────────────────────────────────────
