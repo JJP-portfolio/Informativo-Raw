@@ -18,6 +18,8 @@ from informativo_raw.publisher.formatear_utils import (
     tiene_deportes_arg,
 )
 from informativo_raw.publisher.clima_smn import generar_bloque_clima
+from informativo_raw.config import DB_PATH
+from informativo_raw.hitl import HitlStore
 
 TELEGRAM_MAX = 4096
 MAX_PREVIEW = 1100  # fijo, sin reducción iterativa
@@ -224,6 +226,16 @@ SEGUNDO_MENSAJE_PATH = os.path.join(
 def main():
     data = json.load(sys.stdin)
     texto = formatear(data)
+    hitl_data = data.get("_hitl") or {}
+    if hitl_data.get("run_id"):
+        try:
+            HitlStore(DB_PATH).mark_rendered(hitl_data["run_id"], texto)
+            sys.stderr.write(
+                f"HITL listo para publicar: {hitl_data['run_id']}\n"
+            )
+        except ValueError as error:
+            sys.stderr.write(f"HITL rechazó el borrador: {error}\n")
+            raise
     sys.stdout.write(texto)
     sys.stdout.write("\n")
     sys.stderr.write(f"Pasquin: {len(texto)} caracteres\n")

@@ -7,6 +7,8 @@ import subprocess
 from datetime import datetime
 from informativo_raw.config import PROJECT_ROOT, PUBLISHER_RUNTIME_DIR
 from informativo_raw.publisher.logging_config import get_logger
+from informativo_raw.config import DB_PATH
+from informativo_raw.hitl import HitlStore
 
 logger = get_logger(__name__)
 
@@ -403,6 +405,15 @@ def main():
         print(f"\n--- {len(pasquin_text)} caracteres ---")
         return
 
+    authorization = HitlStore(DB_PATH).authorize_publish(pasquin_text)
+    if not authorization:
+        logger.error(
+            "Publicación bloqueada: no existe una aprobación HITL válida "
+            "para este borrador."
+        )
+        logger.error("Generá el borrador desde pasquin_data.py --review.")
+        sys.exit(1)
+
     today = datetime.now()
     date_str = format_date_es(today)
     date_iso = today.strftime("%Y-%m-%d")
@@ -493,6 +504,8 @@ def main():
         logger.info("Publicación completa — %s", date_iso)
     else:
         logger.info("Publicado solo en Telegram. El borrador queda en borrador.txt para re-publish.")
+
+    HitlStore(DB_PATH).mark_published(authorization["run_id"])
 
 
 if __name__ == "__main__":

@@ -132,6 +132,7 @@ CIENCIA_DUDOSA_PATTERNS = re.compile(
 )
 
 from informativo_raw.publisher.formatear_utils import SECTION_ORDER, SECTION_EMOJIS
+from informativo_raw.hitl import HitlStore
 
 SECTION_NAMES_MAP = {
     "specific": {
@@ -607,7 +608,7 @@ def _do_dry_run(articles: list[dict], raw_count: int):
     print(f"{'─' * 50}")
 
 
-def _do_review(articles: list[dict]) -> list[int]:
+def _do_review(articles: list[dict], hitl: HitlStore, run_id: str) -> list[int]:
     """Modo interactivo: pregunta artículo por artículo. Lee de stdin, escribe a stderr."""
     agrupados: dict[str, list[dict]] = {}
     for a in articles:
@@ -615,6 +616,7 @@ def _do_review(articles: list[dict]) -> list[int]:
         agrupados.setdefault(sec, []).append(a)
 
     seleccionados: list[int] = []
+    decisiones = hitl.decisions(run_id)
 
     print("", file=sys.stderr)
     print("📋 REVISIÓN — Seleccioná los artículos a incluir:", file=sys.stderr)
@@ -631,6 +633,10 @@ def _do_review(articles: list[dict]) -> list[int]:
 
         for a in arts:
             aid = a["id"]
+            if aid in decisiones:
+                if decisiones[aid]["decision"] == "include":
+                    seleccionados.append(aid)
+                continue
             source = a.get("source", "?")
             titulo = (a.get("title") or "").strip()[:90]
             preview = (a.get("preview") or "").strip()
@@ -644,8 +650,10 @@ def _do_review(articles: list[dict]) -> list[int]:
                 break
             if respuesta == "y":
                 seleccionados.append(aid)
+                hitl.record_decision(run_id, aid, "include")
                 print("  → ✓ Incluido", file=sys.stderr)
             else:
+                hitl.record_decision(run_id, aid, "omit")
                 print("  → ✗ Omitido", file=sys.stderr)
         else:
             continue
@@ -753,10 +761,11 @@ def _articulo_to_dict(a: dict) -> dict:
 
 def output_json(sections: dict, articles: list[dict], raw_count: int,
                 filtered_count: int, date_str: str, section_mode: str = "generic",
-                blindspots: list | None = None, alt_first: bool = False):
+                blindspots: list | None = None, alt_first: bool = False,
+                hitl: dict | None = None):
     return _render_json(
         sections, articles, raw_count, filtered_count, date_str, section_mode,
-        blindspots, alt_first, section_order=SECTION_ORDER,
+        blindspots, alt_first, hitl, section_order=SECTION_ORDER,
         section_namer=_nombre_seccion, tier_labeler=get_tier_label,
     )
 
@@ -812,6 +821,8 @@ def main():
                         help="Muestra detalle completo de un artículo por ID (DB + fetch URL)")
     parser.add_argument("--review", action="store_true",
                         help="Modo interactivo: pregunta artículo por artículo antes de incluir")
+    parser.add_argument("--resume-run", type=str, default="",
+                        help="Reanudar un HITL run existente por su ID")
     parser.add_argument("--date", type=str, default="today",
                         help="Fecha en formato YYYY-MM-DD o 'today' (default: today)")
     parser.add_argument("--no-dedup", action="store_true",
@@ -834,6 +845,8 @@ def main():
     date_str = formato_fecha_es(now)
 
     raw_articles = []
+    hitl = HitlStore(DB_PATH)
+    hitl_context = None
 
     exclude_set: set[int] = set()
     if args.exclude:
@@ -844,7 +857,14 @@ def main():
             update_source_confidence(source, was_discarded=True)
             print(f"  📉 Confianza: {source} perdió un punto (artículo {a['id']} descartado)", file=sys.stderr)
 
-    if args.feedback == "keep":
+    if args.resume_run:
+        run = hitl.get_run(args.resume_run)
+        if not run:
+            print(f"❌ HITL run inexistente: {args.resume_run}", file=sys.stderr)
+            sys.exit(1)
+        raw_articles = fetch_articles_by_ids(run["candidate_ids"])
+        args.review = True
+    elif args.feedback == "keep":
         if args.ids:
             kept = fetch_articles_by_ids([int(x.strip()) for x in args.ids.split(",") if x.strip()])
         else:
@@ -933,10 +953,30 @@ def main():
         return
 
     if args.review and not args.ids:
-        selected_ids = _do_review(articles)
+        if args.resume_run:
+            run = hitl.get_run(args.resume_run)
+        else:
+            run = hitl.create_run([a["id"] for a in articles])
+            print(f"  HITL run: {run['run_id']}", file=sys.stderr)
+        selected_ids = _do_review(articles, hitl, run["run_id"])
         if not selected_ids:
             print("❌ No se seleccionó ningún artículo.", file=sys.stderr)
             sys.exit(1)
+        decisions = hitl.decisions(run["run_id"])
+        if set(run["candidate_ids"]) <= set(decisions):
+            run = hitl.approve(run["run_id"])
+            hitl_context = {
+                "run_id": run["run_id"],
+                "approval_hash": run["approval_hash"],
+                "status": run["status"],
+            }
+        else:
+            print(
+                "  HITL pausado: reanudar con --resume-run "
+                f"{run['run_id']}",
+                file=sys.stderr,
+            )
+            sys.exit(2)
         articles = fetch_articles_by_ids(selected_ids)
         raw_count = len(articles)
         filtered_count = 0
@@ -988,7 +1028,7 @@ def main():
     if args.json:
         output_json(sections, articles, raw_count, filtered_count, date_str,
                     section_mode=args.section_names, blindspots=blindspots,
-                    alt_first=args.alt_first)
+                    alt_first=args.alt_first, hitl=hitl_context)
     else:
         if not articles:
             print("No se encontraron artículos válidos.")

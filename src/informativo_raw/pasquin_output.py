@@ -49,7 +49,8 @@ def articulo_to_dict(a: dict, tier_labeler):
 
 def output_json(sections: dict, articles: list[dict], raw_count: int,
                 filtered_count: int, date_str: str, section_mode: str = "generic",
-                blindspots: list | None = None, alt_first: bool = False, *,
+                blindspots: list | None = None, alt_first: bool = False,
+                hitl: dict | None = None, *,
                 section_order: list[str], section_namer, tier_labeler):
     data = {
         "date": date_str,
@@ -60,6 +61,8 @@ def output_json(sections: dict, articles: list[dict], raw_count: int,
         "alt_first": alt_first,
         "sections": {},
     }
+    if hitl:
+        data["_hitl"] = hitl
     if blindspots:
         data["_blindspots"] = blindspots
     for sec_name in section_order:
@@ -128,4 +131,3 @@ def output_human(sections: dict, articles: list[dict], raw_count: int,
             display_name = section_namer(sec_name, section_mode)
             print(f"  {display_name}: {', '.join(ids)}")
         print()
-
