@@ -38,6 +38,16 @@ from informativo_raw.publisher.fxtwitter import normalize_tweet as _normalize_tw
 from informativo_raw.publisher.ocr import ocr
 from informativo_raw.publisher.media import process_linked_tweets, download_image
 from informativo_raw.publisher.fetch_sources import process_sources
+from informativo_raw.publisher.investigacion_texto import (
+    URL_REGEX as _URL_REGEX,
+    extract_x_urls as _extract_x_urls,
+    extract_web_urls as _extract_web_urls,
+    is_continuation as _is_continuation,
+    clean_for_narrative as _clean_for_narrative,
+    summarize_ocr as _summarize_ocr,
+    get_quote_from_transcription as _get_quote_from_transcription,
+    get_quote_from_linked as _get_quote_from_linked,
+)
 
 # ── Análisis de texto (extraído a analisis.py) ──────────────────────
 from informativo_raw.publisher.analisis import (
@@ -336,134 +346,7 @@ def _build_sources(thread: list[dict],
 #  HELPERS PARA NARRATIVA CRONOLÓGICA
 # ═══════════════════════════════════════════════════════════════════
 
-_URL_REGEX = re.compile(r'https?://\S+')
-
-
-def _extract_x_urls(text: str) -> list[str]:
-    """Extrae URLs de X/Twitter de un texto."""
-    return list(set(
-        m.group(0).rstrip(".,;\"'<>()[]") for m in _URL_REGEX.finditer(text)
-        if 'x.com/' in m.group(0) or 'twitter.com/' in m.group(0)
-    ))
-
-
-def _extract_web_urls(text: str) -> list[str]:
-    """Extrae URLs web (no X/Twitter) de un texto."""
-    return list(set(
-        m.group(0).rstrip(".,;\"'<>()[]") for m in _URL_REGEX.finditer(text)
-        if not ('x.com/' in m.group(0) or 'twitter.com/' in m.group(0) or 't.co/' in m.group(0))
-    ))
-
-
-def _is_continuation(text: str, prev_text: str = "") -> bool:
-    """
-    Determina si un tweet es continuación del anterior.
-    Criterios: solo URLs, empieza con número, Nº, o es muy corto.
-    """
-    t = text.strip()
-    if not t:
-        return True
-    # Solo URLs (tipo T9 que es solo un link)
-    urls = _URL_REGEX.findall(t)
-    non_url = _URL_REGEX.sub('', t).strip()
-    if not non_url:
-        return True
-    # Solo URLs + texto mínimo
-    if non_url and len(non_url) < 20:
-        return True
-    # Empieza con "2)", "3)" etc (continuación de lista numerada)
-    if re.match(r'^\d+[)\.]\s', t):
-        return True
-    # Empieza con "Retomamos", "Volviendo", "Más sobre" (continuación temática)
-    if re.match(r'^(Retomamos|Volviendo|Más\s+(sobre|de)|Y si viene)', t, re.I):
-        return False  # Estos son nuevos beats temáticos
-    # Muy corto y no es intro
-    if len(t) < 60 and prev_text:
-        return True
-    # Texto sustantivo (>100 chars) = nuevo beat
-    if len(t) > 100:
-        return False
-    return False
-
-
-def _clean_for_narrative(text: str) -> str:
-    """
-    Limpia un tweet para la narrativa: quita URLs sueltas,
-    numeración, y acorta si es muy largo.
-    """
-    t = text.strip()
-    # Quitar URLs (se muestran aparte)
-    t = _URL_REGEX.sub('', t).strip()
-    # Quitar numeración al inicio tipo "1) ", "2. "
-    t = re.sub(r'^\d+[)\.]\s*', '', t).strip()
-    # Quitar saltos de línea múltiples
-    t = re.sub(r'\n{2,}', '\n', t)
-    # Limpiar emojis raros pero mantener sentido
-    t = re.sub(r'[^\x00-\x7FáéíóúñÁÉÍÓÚÑ\s\w,;:¡!¿?()\-"\'$%]', '', t)
-    # Acortar si muy largo
-    if len(t) > 250:
-        t = t[:250].rsplit(' ', 1)[0] + '...'
-    return t.strip()
-
-
-def _summarize_ocr(ocr_text: str, max_len: int = 150) -> str:
-    """Extrae la oración más informativa del OCR."""
-    if not ocr_text:
-        return ""
-    # Buscar primera oración con contenido sustantivo (>30 chars)
-    sentences = re.split(r'(?<=[.!?])\s+', ocr_text.strip())
-    for s in sentences:
-        s = s.strip()
-        # Saltar líneas de navegación (menú, header)
-        if any(w in s.lower() for w in ["home", "buscar", "secciones", "suscribite"]):
-            continue
-        if len(s) > 30:
-            if len(s) > max_len:
-                s = s[:max_len].rsplit(' ', 1)[0] + '...'
-            return s
-    # Fallback: primeros caracteres
-    first = ocr_text.strip()[:max_len]
-    if len(ocr_text) > max_len:
-        first = first.rsplit(' ', 1)[0] + '...'
-    return first
-
-
-def _get_quote_from_transcription(transcription_text: str, max_len: int = 250) -> str:
-    """Extrae la cita más relevante de una transcripción."""
-    text = transcription_text
-    if "\n" in text:
-        text = text.split("\n", 1)[1]  # quitar header
-    sentences = re.split(r'(?<=[.!?])\s+', text.strip())
-    # Buscar primera oración que no sea saludo
-    skip_words = ["hola", "bueno", "amigos", "compatriotas", "enemigos",
-                  "voy a", "vamos a", "buen día", "buenas"]
-    for s in sentences:
-        s = s.strip()
-        s_lower = s.lower()
-        if any(s_lower.startswith(w) for w in skip_words):
-            continue
-        if len(s) > 20:
-            if len(s) > max_len:
-                s = s[:max_len].rsplit(' ', 1)[0] + '...'
-            return s
-    # Fallback
-    if sentences:
-        s = sentences[0].strip()[:max_len]
-        return s
-    return ""
-
-
-def _get_quote_from_linked(linked_text: str, max_len: int = 150) -> str:
-    """Extrae el texto relevante de un linked tweet."""
-    if "] " in linked_text:
-        text = linked_text.split("] ", 1)[1]
-    else:
-        text = linked_text
-    text = _URL_REGEX.sub('', text).strip()
-    if len(text) > max_len:
-        text = text[:max_len].rsplit(' ', 1)[0] + '...'
-    return text
-
+# Compatibility aliases retained for historical imports and tests.
 
 def _build_cronica_lead(thread: list[dict], all_text: str) -> str:
     """Lead descriptivo para el hilo comentado."""
