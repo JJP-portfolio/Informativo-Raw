@@ -5,6 +5,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
+from informativo_raw.config import USER_AGENT
 from informativo_raw.sources.base import BaseSource, register_source
 
 logger = logging.getLogger(__name__)
@@ -18,10 +19,7 @@ class EfeSource(BaseSource):
     def fetch_html(self, url: str) -> str | None:
         try:
             headers = {
-                "User-Agent": (
-                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                    "KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
-                ),
+                "User-Agent": USER_AGENT,
                 "Accept-Language": "es,en;q=0.9",
             }
             resp = requests.get(url, headers=headers, timeout=30)

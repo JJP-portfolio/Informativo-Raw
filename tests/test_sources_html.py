@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
 from bs4 import BeautifulSoup
-from informativo_raw.sources.html_scraper import HtmlScraperSource
+from informativo_raw.sources.html_scraper import HtmlScraperSource, _decode_response_html
 
 
 class TestFetchHtml:
@@ -354,3 +354,73 @@ class TestEdgeCases:
             "author": "",
             "published_at": "",
         }]
+
+
+class TestEncodingDecode:
+    """Tests para _decode_response_html() y fix de mojibake UTF-8."""
+
+    def test_decode_utf8_when_content_type_omits_charset(self, monkeypatch):
+        raw_html = (
+            "<html><body>"
+            "<div class='jet-posts__inner-box'>"
+            "<h4 class='entry-title'><a href='https://mundogremial.com/nota-1/'>"
+            "La carga impositiva subió casi un 50% en 16 años"
+            "</a></h4>"
+            "<div class='entry-excerpt'>Reclamo gremial en toda la región</div>"
+            "</div>"
+            "</body></html>"
+        ).encode("utf-8")
+
+        class MojibakeResponse:
+            content = raw_html
+            headers = {"Content-Type": "text/html"}
+            encoding = "ISO-8859-1"
+            apparent_encoding = "utf-8"
+            text = raw_html.decode("iso-8859-1")  # produciría "subiÃ³"
+
+            def raise_for_status(self):
+                pass
+
+        monkeypatch.setattr("requests.get", lambda *a, **kw: MojibakeResponse())
+
+        source = HtmlScraperSource(
+            "MUNDOGREMIAL",
+            {
+                "url": "https://mundogremial.com/",
+                "article_selector": "div.jet-posts__inner-box",
+                "title_selector": "h4.entry-title",
+                "link_selector": "h4.entry-title a",
+                "preview_selector": "div.entry-excerpt",
+            },
+        )
+        articles = source.scrape()
+
+        assert len(articles) == 1
+        assert articles[0]["title"] == "La carga impositiva subió casi un 50% en 16 años"
+        assert "Ã" not in articles[0]["title"]
+        assert articles[0]["preview"] == "Reclamo gremial en toda la región"
+
+    def test_decode_falls_back_to_utf8_when_apparent_encoding_missing(self):
+        raw = "<h1>Paro docente en Córdoba y Tucumán</h1>".encode("utf-8")
+
+        class RespWithoutApparent:
+            content = raw
+            headers = {"content-type": "text/html"}
+            encoding = "ISO-8859-1"
+            apparent_encoding = None
+            text = raw.decode("iso-8859-1")
+
+        assert _decode_response_html(RespWithoutApparent()) == "<h1>Paro docente en Córdoba y Tucumán</h1>"
+
+    def test_decode_respects_explicit_charset_header(self):
+        raw = "<h1>Texto explícito</h1>".encode("latin-1")
+
+        class ExplicitCharsetResp:
+            content = raw
+            headers = {"Content-Type": "text/html; charset=ISO-8859-1"}
+            encoding = "ISO-8859-1"
+            apparent_encoding = "utf-8"
+            text = raw.decode("latin-1")
+
+        assert _decode_response_html(ExplicitCharsetResp()) == "<h1>Texto explícito</h1>"
+

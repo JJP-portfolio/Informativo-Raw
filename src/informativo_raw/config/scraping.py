@@ -8,6 +8,7 @@ MAX_SCRAPE_WORKERS = 8
 
 TIER_SCRAPE_FREQUENCY = {
     "cables": 1,
+    "cables_en": 3,
     "factcheck": 1,
     "mainstream": 1,
     "comunitarias": 2,

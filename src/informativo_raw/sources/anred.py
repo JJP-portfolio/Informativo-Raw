@@ -5,6 +5,7 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
+from informativo_raw.config import USER_AGENT
 from informativo_raw.sources.base import BaseSource, register_source
 import informativo_raw.preview_utils as preview_utils
 
@@ -17,12 +18,7 @@ class AnredSource(BaseSource):
 
     def fetch_html(self) -> str | None:
         try:
-            headers = {
-                "User-Agent": (
-                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                    "KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                ),
-            }
+            headers = {"User-Agent": USER_AGENT}
             resp = requests.get(self.HOME_URL, headers=headers, timeout=30)
             resp.raise_for_status()
             return resp.text
@@ -68,12 +64,7 @@ class AnredSource(BaseSource):
             if not a.get("preview") or not a.get("published_at"):
                 logger.info("[ANRED] Fetching article page: %s", a["title"][:60])
                 try:
-                    headers = {
-                        "User-Agent": (
-                            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                            "KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                        ),
-                    }
+                    headers = {"User-Agent": USER_AGENT}
                     resp = requests.get(url, headers=headers, timeout=preview_timeout)
                     resp.raise_for_status()
                     article_html = resp.text

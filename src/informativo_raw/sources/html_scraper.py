@@ -11,10 +11,49 @@ from informativo_raw.config import USER_AGENT
 logger = logging.getLogger(__name__)
 
 
+def _decode_response_html(resp) -> str:
+    """Decodifica HTML evitando mojibake cuando el servidor omite charset=.
+
+    Cuando un servidor devuelve ``text/html`` sin ``charset=``, ``requests``
+    cae por defecto en ``ISO-8859-1`` aunque el cuerpo esté codificado en
+    UTF-8. Compatible con mocks simples que solo exponen ``.text``.
+    """
+    content = getattr(resp, "content", None)
+    if isinstance(content, bytes):
+        headers = getattr(resp, "headers", None) or {}
+        content_type = ""
+        if hasattr(headers, "items"):
+            for key, value in headers.items():
+                if str(key).lower() == "content-type":
+                    content_type = str(value or "")
+                    break
+        elif hasattr(headers, "get"):
+            content_type = str(
+                headers.get("content-type")
+                or headers.get("Content-Type")
+                or ""
+            )
+
+        encoding = (getattr(resp, "encoding", "") or "").lower()
+        if "charset=" not in content_type.lower() and encoding in (
+            "iso-8859-1",
+            "latin-1",
+            "latin1",
+            "",
+        ):
+            detected = getattr(resp, "apparent_encoding", None) or "utf-8"
+            try:
+                return content.decode(detected, errors="replace")
+            except (LookupError, UnicodeDecodeError):
+                return content.decode("utf-8", errors="replace")
+
+    return resp.text
+
+
 @register_source([
     "CLARIN", "PAGINA12", "LANACION", "AMBITO", "PERFIL", "ELDESTAPE",
-    "ELDIARIOAR", "EUROPAPRESS", "NODAL", "TIEMPOAR", "CRONICA",
-    "BAENEGOCIOS", "INFONEWS", "LACIUDAD",
+    "ELDIARIOAR", "EUROPAPRESS", "NODAL", "CRONICA",
+    "BAENEGOCIOS", "INFONEWS",
     # Fase 1 (Junio 2026) — sin RSS, necesitan HTML scraper
     "MUNDOGREMIAL", "PROGRESSIVEINTL",
     # Fase Agencias Globales HTML scraping (Junio 2026)
@@ -37,7 +76,7 @@ class HtmlScraperSource(BaseSource):
             headers.update(self.config.get("extra_headers", {}))
             resp = requests.get(url, headers=headers, timeout=self.config.get("timeout", 30))
             resp.raise_for_status()
-            return resp.text
+            return _decode_response_html(resp)
         except Exception as e:
             logger.warning("[%s] Error fetching %s: %s", self.source_key, url, e)
             return None

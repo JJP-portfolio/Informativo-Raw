@@ -5,6 +5,7 @@ from xml.etree import ElementTree
 
 import requests
 
+from informativo_raw.config import USER_AGENT
 from informativo_raw.sources.base import BaseSource, register_source
 
 logger = logging.getLogger(__name__)
@@ -32,10 +33,17 @@ NS = {
     "ITUZAINGODIGITAL",
     # Migrado de HTML scraper custom a RSS (Junio 2026)
     "DIOESTE",
+    # Fuente regional argentina verificada con RSS oficial
+    "LAGACETA",
     # Julio 2026 — Medios alternativos latinoamericanos
     "RESUMENLAT",
-    # Julio 2026 — Agenda política institucional
-    "DIPUTADOS_NOV", "DIPUTADOS_DIP",
+    # Diciembre 2026 — Migradas a RSS oficial (WordPress / Ghost)
+    "FMENTRANSITO", "LACIUDAD",
+    # Diciembre 2026 — Comunitarias, cooperativas y sindicales (RSS verificados)
+    "FARCO", "CANALABIERTO", "LATINTA",
+    "ELGRITODELSUR", "ENFANTTERRIBLE", "RADIOGRAFICA",
+    # Diciembre 2026 — Zona Oeste (RSS verificados)
+    "ELCACTUS", "EL1DIGITAL", "NOFICCIONWEB",
 ])
 class RssGenericSource(BaseSource):
     """Scraper genérico para fuentes RSS (RSS 2.0 y Atom).
@@ -52,11 +60,7 @@ class RssGenericSource(BaseSource):
             return []
 
         headers = {
-            "User-Agent": (
-                "Mozilla/5.0 (X11; Linux x86_64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/120.0.0.0 Safari/537.36"
-            ),
+            "User-Agent": USER_AGENT,
         }
         extra = self.config.get("extra_headers", {})
         if isinstance(extra, dict):

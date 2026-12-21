@@ -1,0 +1,137 @@
+import pytest
+
+from informativo_raw.config import SOURCES
+from informativo_raw.source_policy import (
+    SOURCE_CONFIDENCE,
+    TIER_COMUNITARIAS,
+    TIER_MAINSTREAM,
+    TIER_ZO,
+    get_source_confidence,
+)
+import informativo_raw.sources  # noqa: F401 — asegura registro completo
+from informativo_raw.sources.base import _source_registry, get_source_class
+from informativo_raw.sources.html_scraper import HtmlScraperSource
+from informativo_raw.sources.rss_generic import RssGenericSource
+from informativo_raw.sources.tiempoar import TiempoArSource
+
+
+def test_lagaceta_is_configured_as_active_rss_source():
+    config = SOURCES["LAGACETA"]
+
+    assert config["status"] == "active"
+    assert config["rss_url"] == "https://feeds.feedburner.com/LaGacetaOnline"
+    assert get_source_class("LAGACETA").__name__ == "RssGenericSource"
+
+
+def test_lagaceta_belongs_to_mainstream_with_explicit_confidence():
+    assert "LAGACETA" in TIER_MAINSTREAM
+    assert get_source_confidence("LAGACETA") == 6
+
+
+@pytest.mark.parametrize(
+    "source_key,expected_confidence",
+    [
+        ("TIEMPOAR", 7),
+        ("FARCO", 7),
+        ("CANALABIERTO", 7),
+        ("LATINTA", 7),
+        ("ELGRITODELSUR", 6),
+        ("ENFANTTERRIBLE", 6),
+        ("RADIOGRAFICA", 7),
+    ],
+)
+def test_comunitarias_reclassified_and_new_sources(source_key, expected_confidence):
+    assert source_key in TIER_COMUNITARIAS
+    assert source_key not in TIER_MAINSTREAM
+    assert source_key in SOURCE_CONFIDENCE
+    assert SOURCE_CONFIDENCE[source_key] == expected_confidence
+    assert source_key in _source_registry
+    assert SOURCES[source_key]["status"] == "active"
+    assert SOURCES[source_key]["type"] == "comunitario"
+
+
+@pytest.mark.parametrize(
+    "source_key,expected_confidence",
+    [
+        ("ELCACTUS", 6),
+        ("EL1DIGITAL", 6),
+        ("NOFICCIONWEB", 6),
+        ("LACIUDAD", 5),
+    ],
+)
+def test_zona_oeste_sources_in_tier_zo_and_registry(source_key, expected_confidence):
+    assert source_key in TIER_ZO
+    assert source_key in SOURCE_CONFIDENCE
+    assert SOURCE_CONFIDENCE[source_key] == expected_confidence
+    assert source_key in _source_registry
+    assert SOURCES[source_key]["status"] == "active"
+    assert SOURCES[source_key]["type"] == "zonawest"
+
+
+@pytest.mark.parametrize("source_key", ["FMENTRANSITO", "LACIUDAD"])
+def test_migrated_rss_sources_resolve_to_rss_generic(source_key):
+    assert _source_registry[source_key] is RssGenericSource
+    assert get_source_class(source_key) is RssGenericSource
+    assert SOURCES[source_key]["rss_url"].startswith("https://")
+    assert "custom_scraper" not in SOURCES[source_key]
+
+
+def test_tiempoar_resolves_to_tiempoar_source():
+    assert _source_registry["TIEMPOAR"] is TiempoArSource
+    assert get_source_class("TIEMPOAR") is TiempoArSource
+    assert get_source_class("TIEMPOAR") is not HtmlScraperSource
+    assert SOURCES["TIEMPOAR"]["wp_api_url"] == (
+        "https://www.tiempoar.com.ar/wp-json/wp/v2/ta_article?per_page=30"
+    )
+    assert SOURCES["TIEMPOAR"]["title_selector"] == "div.title p"
+    assert SOURCES["TIEMPOAR"]["link_selector"] == "div.title a[href]"
+    assert SOURCES["TIEMPOAR"]["preview_selector"] == ""
+
+
+def test_repaired_html_and_wrapping_sources_configs():
+    assert SOURCES["MUNDOGREMIAL"]["article_selector"] == "div.jet-posts__inner-box"
+    assert SOURCES["MUNDOGREMIAL"]["title_selector"] == "h4.entry-title"
+    assert SOURCES["MUNDOGREMIAL"]["link_selector"] == "h4.entry-title a"
+    assert SOURCES["MUNDOGREMIAL"]["preview_selector"] == "div.entry-excerpt"
+    assert SOURCES["ANDIGITAL"]["wrapper_selector"] == "a[href*='/nota/']"
+    assert SOURCES["INFONEWS"]["article_selector"] == "article:not(.sticky-title)"
+    assert SOURCES["INFONEWS"]["preview_selector"] == ""
+    assert SOURCES["INFONEWS"]["time_selector"] == "meta[itemprop=datePublished]"
+
+
+@pytest.mark.parametrize("source_key", ["DIPUTADOS_NOV", "DIPUTADOS_DIP"])
+def test_diputados_resolves_to_html_scraper_without_rss(source_key):
+    assert get_source_class(source_key) is HtmlScraperSource
+    assert "article_selector" in SOURCES[source_key]
+    assert "rss_url" not in SOURCES[source_key]
+
+
+def test_dead_source_stubs_not_registered():
+    assert "AFP" not in _source_registry
+    assert "DPA" not in _source_registry
+
+
+def test_no_duplicate_register_source_keys():
+    import ast
+    from pathlib import Path
+
+    sources_dir = Path(__file__).resolve().parents[1] / "src" / "informativo_raw" / "sources"
+    seen: dict[str, str] = {}
+    duplicates: list[tuple[str, str, str]] = []
+
+    for py_file in sorted(sources_dir.glob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            for dec in node.decorator_list:
+                if isinstance(dec, ast.Call) and getattr(dec.func, "id", "") == "register_source":
+                    arg = ast.literal_eval(dec.args[0])
+                    keys = [arg] if isinstance(arg, str) else list(arg)
+                    for key in keys:
+                        if key in seen:
+                            duplicates.append((key, seen[key], py_file.name))
+                        seen[key] = py_file.name
+
+    assert duplicates == []
+

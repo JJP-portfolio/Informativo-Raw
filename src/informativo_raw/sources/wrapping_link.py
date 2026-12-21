@@ -4,6 +4,7 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
+from informativo_raw.config import USER_AGENT
 from informativo_raw.sources.base import BaseSource, register_source
 
 logger = logging.getLogger(__name__)
@@ -29,12 +30,7 @@ class WrappingLinkSource(BaseSource):
         min_len = self.config.get("min_title_len", 10)
 
         try:
-            headers = {
-                "User-Agent": (
-                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                    "KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                ),
-            }
+            headers = {"User-Agent": USER_AGENT}
             headers.update(self.config.get("extra_headers", {}))
             resp = requests.get(url, headers=headers, timeout=self.config.get("timeout", 30))
             resp.raise_for_status()

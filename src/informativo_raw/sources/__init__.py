@@ -13,12 +13,9 @@ import informativo_raw.sources.wrapping_link  # noqa: F401
 import informativo_raw.sources.chequeado  # noqa: F401
 import informativo_raw.sources.anred  # noqa: F401
 import informativo_raw.sources.c5n  # noqa: F401
-
-import informativo_raw.sources.fm_transito  # noqa: F401
+import informativo_raw.sources.tiempoar  # noqa: F401
 import informativo_raw.sources.reuters  # noqa: F401
 import informativo_raw.sources.xinhua  # noqa: F401
-import informativo_raw.sources.afp  # noqa: F401
-import informativo_raw.sources.dpa  # noqa: F401
 import informativo_raw.sources.linkedin  # noqa: F401 — DEPRECADO: no usado en ciclo activo
 import informativo_raw.sources.senado  # noqa: F401
 import informativo_raw.sources.casarosada  # noqa: F401

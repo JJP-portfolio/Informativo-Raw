@@ -5,7 +5,9 @@ from xml.etree import ElementTree
 
 import requests
 
+from informativo_raw.config import USER_AGENT
 from informativo_raw.sources.base import BaseSource, register_source
+from informativo_raw.sources.rss_generic import _parse_date, _text
 
 logger = logging.getLogger(__name__)
 
@@ -62,13 +64,7 @@ class ReutersGoogleSource(BaseSource):
         rss_url = locale_config["url"]
         cutoff = datetime.now() - timedelta(days=self.MAX_AGE_DAYS)
 
-        headers = {
-            "User-Agent": (
-                "Mozilla/5.0 (X11; Linux x86_64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/120.0.0.0 Safari/537.36"
-            ),
-        }
+        headers = {"User-Agent": USER_AGENT}
 
         try:
             resp = requests.get(rss_url, headers=headers, timeout=30)
@@ -147,31 +143,3 @@ class ReutersGoogleSource(BaseSource):
 
         logger.info("[REUTERS] Found %d articles via Google News RSS", len(articles))
         return articles
-
-
-def _text(parent: ElementTree.Element, tag: str) -> str:
-    """Helper: devuelve text content de un hijo, o ''."""
-    el = parent.find(tag)
-    if el is not None and el.text:
-        return el.text.strip()
-    return ""
-
-
-def _parse_date(date_str: str) -> str:
-    """Parsea fecha RSS y devuelve YYYY-MM-DD HH:MM:SS."""
-    if not date_str:
-        return ""
-    for fmt in (
-        "%a, %d %b %Y %H:%M:%S %z",
-        "%a, %d %b %Y %H:%M:%S %Z",
-        "%Y-%m-%dT%H:%M:%S%z",
-        "%Y-%m-%dT%H:%M:%SZ",
-        "%Y-%m-%dT%H:%M:%S",
-        "%Y-%m-%d %H:%M:%S",
-    ):
-        try:
-            dt = datetime.strptime(date_str.strip(), fmt)
-            return dt.strftime("%Y-%m-%d %H:%M:%S")
-        except ValueError:
-            continue
-    return date_str[:19]

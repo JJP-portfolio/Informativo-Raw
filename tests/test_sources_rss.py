@@ -207,3 +207,30 @@ class TestRssGenericSource:
 
         source = RssGenericSource("TEST", {"rss_url": "http://test.com/feed"})
         assert source.scrape() == []
+
+    @pytest.mark.parametrize(
+        "source_key",
+        [
+            "FMENTRANSITO",
+            "LACIUDAD",
+            "FARCO",
+            "CANALABIERTO",
+            "LATINTA",
+            "ELGRITODELSUR",
+            "ENFANTTERRIBLE",
+            "RADIOGRAFICA",
+            "ELCACTUS",
+            "EL1DIGITAL",
+            "NOFICCIONWEB",
+        ],
+    )
+    def test_new_and_migrated_rss_sources_registered_and_active(self, source_key):
+        from informativo_raw.config import SOURCES
+        import informativo_raw.sources  # noqa: F401
+        from informativo_raw.sources.base import get_source_class
+
+        cfg = SOURCES[source_key]
+        assert cfg["status"] == "active"
+        assert cfg["rss_url"].startswith("https://")
+        assert get_source_class(source_key) is RssGenericSource
+

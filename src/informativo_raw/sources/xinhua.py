@@ -5,6 +5,7 @@ from datetime import datetime
 import requests
 from bs4 import BeautifulSoup
 
+from informativo_raw.config import USER_AGENT
 from informativo_raw.sources.base import BaseSource, register_source
 
 logger = logging.getLogger(__name__)
@@ -23,12 +24,7 @@ class XinhuaSource(BaseSource):
         logger.info("[XINHUA] Scraping %s", url)
 
         try:
-            headers = {
-                "User-Agent": (
-                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                    "KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                ),
-            }
+            headers = {"User-Agent": USER_AGENT}
             resp = requests.get(url, headers=headers, timeout=30)
             resp.raise_for_status()
         except Exception as e:

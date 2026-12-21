@@ -9,15 +9,13 @@ Solo fetchea previews para artículos de los últimos N días
 """
 
 import logging
-import re
-from datetime import datetime, timezone
+from datetime import datetime
 from xml.etree import ElementTree
 
 import requests
-from bs4 import BeautifulSoup
 
 from informativo_raw.sources.base import BaseSource, register_source
-from informativo_raw.sources.rss_generic import _parse_rss, _parse_date
+from informativo_raw.sources.rss_generic import _parse_rss, _strip_ns
 from informativo_raw.config import USER_AGENT
 import informativo_raw.preview_utils as preview_utils
 
@@ -142,9 +140,3 @@ class CasaRosadaSource(BaseSource):
             sum(1 for a in articles if a.get("preview")),
         )
         return articles
-
-
-def _strip_ns(tag: str) -> str:
-    if "}" in tag:
-        return tag.split("}", 1)[1]
-    return tag

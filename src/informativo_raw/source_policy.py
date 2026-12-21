@@ -4,7 +4,7 @@ import json
 import os
 import sqlite3
 
-from informativo_raw.config import DB_PATH
+from informativo_raw.config import DB_PATH, RUNTIME_DIR
 
 def get_credibility_threshold(source_key: str) -> float:
     """Devuelve el umbral de credibilidad (0-1) para una fuente.
@@ -49,22 +49,27 @@ TIER_CABLES = TIER_CABLES_ES | TIER_CABLES_EN
 TIER_COMUNITARIAS = {
     "ANRED", "INFONEWS", "LAVACA", "ANSOL",
     "ELRESALTADOR", "ELMEGAFONO", "TIERRAVIVA",
-    "FMENTRANSITO",
+    "FMENTRANSITO", "TIEMPOAR",
     # Fase 1 (Junio 2026)
     "MUNDOGREMIAL", "INFOGREMIALES", "LATFEM",
     # Julio 2026 — Medios alternativos latinoamericanos
     "RESUMENLAT", "REBELION",
+    # Diciembre 2026 — Cooperativas, comunitarias y sindicales (RSS verificados)
+    "FARCO", "CANALABIERTO", "LATINTA",
+    "ELGRITODELSUR", "ENFANTTERRIBLE", "RADIOGRAFICA",
 }
 TIER_ZO = {
     "UNMEDIO", "VIVIELOESTE", "ANTICIPOS", "ZOESTE", "OESTENOTI",
     "PRIMPLANO", "DIOESTE", "LACIUDAD", "ITUZAINGODIGITAL", "ANDIGITAL",
     "ZONANORTE",
+    # Diciembre 2026 — Zona Oeste (RSS verificados)
+    "ELCACTUS", "EL1DIGITAL", "NOFICCIONWEB",
 }
 TIER_MAINSTREAM = {
     "CLARIN", "PAGINA12", "LANACION", "AMBITO", "PERFIL",
-    "ELDESTAPE", "ELDIARIOAR", "TIEMPOAR", "CRONICA",
+    "ELDESTAPE", "ELDIARIOAR", "CRONICA",
     "BAENEGOCIOS", "C5N", "LETRAP",
-    "EUROPAPRESS", "NODAL",
+    "EUROPAPRESS", "NODAL", "LAGACETA",
 }
 TIER_INFOBAE = {"INFOBAE"}
 TIER_SECUNDARIAS = {"RT", "SPUTNIK"}
@@ -110,6 +115,20 @@ def max_por_grupo(source: str) -> int:
 
 # Fuentes no argentinas (wire services internacionales, excluye NA)
 NON_ARGENTINE_SOURCES = (TIER_CABLES - {"NA"}) | TIER_SECUNDARIAS
+
+# ── Subconjuntos editoriales derivados (SSOT) ────────────────────────
+
+SUR_GLOBAL_SOURCES = frozenset({
+    "IPS_NOTICIAS", "IPS_EN", "PROGRESSIVEINTL", "PRENSALATINA",
+    "NODAL", "RESUMENLAT", "REBELION",
+})
+COMUNITARIAS_AR = frozenset(TIER_COMUNITARIAS - SUR_GLOBAL_SOURCES)
+ZO_OTHER = frozenset({"ANDIGITAL", "ZONANORTE"})
+ZO_STRICT = frozenset(TIER_ZO - ZO_OTHER)
+# INFOBAE entra en contraste editorial, pero no suma base_fuente en ranking comunitario.
+MAINSTREAM_CONTRASTE = frozenset((TIER_MAINSTREAM - SUR_GLOBAL_SOURCES) | TIER_INFOBAE)
+CABLES_REF_ES = frozenset(TIER_CABLES_ES - SUR_GLOBAL_SOURCES)
+CABLES_REF_EN = frozenset(TIER_CABLES_EN - SUR_GLOBAL_SOURCES)
 
 TIER_ORDER = [
     (TIER_CABLES, "cables"),
@@ -193,11 +212,15 @@ SOURCE_CONFIDENCE = {
     "ALJAZEERA": 7, "XINHUA": 5, "TASS": 5,
     "GUARDIAN": 9, "KYODO": 7, "ANSA": 8, "DIPLOMAT": 7, "MIDDLEEASTEYE": 6,
     "LANACION": 7, "CLARIN": 7, "AMBITO": 7, "PERFIL": 7,
-    "ELDIARIOAR": 6, "ELDESTAPE": 6, "LETRAP": 6, "TIEMPOAR": 5,
+    "ELDIARIOAR": 6, "ELDESTAPE": 6, "LETRAP": 6,
     "BAENEGOCIOS": 5, "PAGINA12": 5, "C5N": 5, "CRONICA": 5,
     "INFOBAE": 4,
-    "ANRED": 7, "LAVACA": 7, "ANSOL": 7, "INFONEWS": 7,
+    "LAGACETA": 6,
+    "ANRED": 7, "LAVACA": 7, "ANSOL": 7, "INFONEWS": 7, "TIEMPOAR": 7,
+    "FARCO": 7, "CANALABIERTO": 7, "LATINTA": 7, "RADIOGRAFICA": 7,
+    "ELGRITODELSUR": 6, "ENFANTTERRIBLE": 6,
     "FMENTRANSITO": 5, "UNMEDIO": 5, "LACIUDAD": 5, "DIOESTE": 4,
+    "ELCACTUS": 6, "EL1DIGITAL": 6, "NOFICCIONWEB": 6,
     "TIERRAVIVA": 4, "ELRESALTADOR": 4, "ELMEGAFONO": 3,
     "ZONANORTE": 2, "ANDIGITAL": 2, "VIVIELOESTE": 2,
     "ANTICIPOS": 2, "ZOESTE": 2, "OESTENOTI": 2, "PRIMPLANO": 2,
@@ -211,7 +234,7 @@ SOURCE_CONFIDENCE = {
 }
 
 CONFIDENCE_CACHE_PATH = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
+    str(RUNTIME_DIR),
     "confidence_cache.json",
 )
 
@@ -290,5 +313,4 @@ def get_source_confidence(source_key: str) -> int:
     cache = _load_confidence_cache()
     ajuste = cache.get(s, {}).get("ajuste", 0)
     return int(max(1, min(10, base + ajuste)))
-
 
