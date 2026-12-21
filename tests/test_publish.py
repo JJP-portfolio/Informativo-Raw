@@ -49,6 +49,27 @@ class TestSplitMessage:
         assert len(chunks) == 5
         assert all(len(c) <= 1000 for c in chunks)
 
+    def test_corte_prefiere_palabra(self):
+        text = "palabra " * 300
+        chunks = split_message(text, max_len=100)
+        assert all(len(c) <= 100 for c in chunks)
+        assert all(not c.endswith(" ") for c in chunks)
+
+    def test_no_separa_noticia_entre_partes(self):
+        text = (
+            "📰 INFORMATIVORAW\n\n"
+            "🇦🇷 NACIONALES\n\n"
+            "🔹 NOTICIA IMPORTANTE\n"
+            "Copete completo de la noticia.\n\n"
+            "🌐 INTERNACIONALES\n\n"
+            "🔹 OTRA NOTICIA\n"
+            "Otro copete completo."
+        )
+        chunks = split_message(text, max_len=95)
+        assert len(chunks) == 2
+        assert "🔹 NOTICIA IMPORTANTE\nCopete completo" in chunks[0]
+        assert chunks[1].startswith("🌐 INTERNACIONALES\n\n🔹 OTRA NOTICIA")
+
     def test_vacio(self):
         """Texto vacío devuelve lista vacía."""
         assert split_message("") == []
@@ -177,3 +198,16 @@ class TestGitPush:
         add_args = add_call[0][0][0]
         assert "docs/" in add_args
         assert "-A" not in add_args
+
+
+class TestUpdateDocs:
+    def test_footer_usa_repo_publico(self, tmp_path, monkeypatch):
+        import informativo_raw.publisher.publish as publish_mod
+
+        docs_dir = tmp_path / "docs"
+        monkeypatch.setattr(publish_mod, "DOCS_DIR", str(docs_dir))
+
+        index_path = publish_mod.update_docs("📰 INFORMATIVORAW\n\n🇦🇷 NACIONALES", "domingo 20/12/2026")
+        html = open(index_path, encoding="utf-8").read()
+        assert "https://github.com/jonathanjavierpietracci/informativo-raw-portfolio" in html
+

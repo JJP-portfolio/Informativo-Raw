@@ -68,13 +68,14 @@ _detect_numbers = detect_numbers
 _detect_claims = detect_claims
 _extract_urls_from_text = extract_urls_from_text
 
+from informativo_raw.config import PUBLISHER_RUNTIME_DIR
 from informativo_raw.publisher.logging_config import get_logger
 
 logger = get_logger(__name__)
 
 # ── Config ──────────────────────────────────────────────────────────
 TELEGRAM_MAX = 4096  # chars max por mensaje
-TELEGRAM_CHAT_FILE = os.path.join(os.path.dirname(__file__), "chat_id.txt")
+TELEGRAM_CHAT_FILE = os.path.join(str(PUBLISHER_RUNTIME_DIR), "chat_id.txt")
 
 # ═══════════════════════════════════════════════════════════════════
 #  FETCH DE HILO COMPLETO (API v2)

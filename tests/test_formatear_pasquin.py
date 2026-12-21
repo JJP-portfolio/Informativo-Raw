@@ -7,7 +7,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from datetime import datetime
 from unittest.mock import patch
-from informativo_raw.publisher.formatear_pasquin import formatear, SECTION_EMOJIS, SECTION_ORDER, generar_cierre, generar_segundo_mensaje, _extraer_fuentes
+from informativo_raw.publisher.formatear_pasquin import (
+    formatear, SECTION_EMOJIS, SECTION_ORDER, generar_cierre,
+    generar_segundo_mensaje, _extraer_fuentes,
+)
+from informativo_raw.publisher.formatear_utils import (
+    _limpiar_preview, _normalizar_texto, _normalizar_titulo, _truncar_preview,
+)
 
 
 # ── Carga del JSON real usado en el último pasquin ──────────────────────────
@@ -146,6 +152,190 @@ def test_no_excede_maximo():
         assert len(resultado) <= TELEGRAM_MAX
 
 
+def test_preview_no_termina_en_conector():
+    texto = "La empresa anunció una inversión para construir infraestructura y ampliar el proyecto"
+    resultado = _truncar_preview(texto, 48)
+    assert resultado == ""
+
+
+def test_preview_limpia_credito_incompleto():
+    texto = "El proyecto avanza en la cordillera. Por Leandro Porcel, para"
+    assert _limpiar_preview(texto) == "El proyecto avanza en la cordillera."
+
+
+def test_preview_elimina_credito_cms():
+    texto = "La nota explica el tema. The post La nota appeared first on LatFem."
+    assert _limpiar_preview(texto) == "La nota explica el tema."
+
+
+def test_normaliza_mojibake_y_titulo_pegado():
+    assert _normalizar_texto("estratÃ©gica") == "estratégica"
+    assert _normalizar_titulo("SeptiembreEL primero.Microsoft") == (
+        "Septiembre EL primero. Microsoft"
+    )
+
+
+def test_preview_cortado_en_limite_busca_ultima_oracion():
+    texto = "La primera oración está completa. " + ("Contenido adicional " * 35)
+    texto = texto[:500]
+    resultado = _truncar_preview(texto, 1100)
+    assert "La primera oración está completa." in resultado
+    assert not resultado.endswith("...")
+
+
+def test_preview_sin_oracion_completa_se_omite():
+    texto = "Contenido incompleto " * 100
+    assert _truncar_preview(texto, 300) == ""
+
+
+def test_preview_ya_truncado_conserva_oracion_completa():
+    texto = "La primera oración está completa. Contenido que quedó cortado..."
+    assert _truncar_preview(texto, 1100) == "La primera oración está completa."
+
+
+def test_titulo_separa_puntuacion_pegada():
+    resultado = formatear({
+        "date": "viernes, 16 de octubre de 2026",
+        "sections": {
+            "DEPORTES": [{
+                "title": "Día Mundial del Pan: ¿cuántas variantes existen?Es uno",
+                "preview": "",
+            }],
+        },
+    })
+    assert "EXISTEN? ES UNO" in resultado
+
+
+def test_cadena_separa_puntuacion_pegada():
+    from informativo_raw.publisher.formatear_utils import generar_cadena
+    resultado = generar_cadena({
+        "sections": {
+            "NACIONALES": [{
+                "title": "Día Mundial del Pan: ¿cuántas variantes existen?Es uno",
+            }],
+        },
+    })
+    assert "? Es uno" in resultado
+
+
+def test_cadena_no_expone_truncado():
+    from informativo_raw.publisher.formatear_utils import generar_cadena
+    resultado = generar_cadena({
+        "sections": {
+            "NACIONALES": [{
+                "title": "Título muy largo: estudiantes preparan una movilización nacional "
+                          "con actividades en distintas facultades y universidades",
+            }],
+        },
+    })
+    assert "..." not in resultado
+    assert resultado.startswith("estudiantes preparan una movilización nacional")
+
+
+def test_titulo_largo_no_se_trunca_con_puntos_suspensivos():
+    data = {
+        "date": "sábado 17/10/2026",
+        "sections": {
+            "NACIONALES": [{
+                "title": (
+                    "En el Día de la Lealtad, Cristina Kirchner hizo sacar un "
+                    "comunicado al PJ en el que la compara con Perón y cuestiona "
+                    "el régimen de visitas: ni siquiera se aplica"
+                ),
+                "preview": "El Partido Justicialista difundió un comunicado.",
+            }],
+        },
+    }
+    resultado = formatear(data)
+    assert "..." not in resultado
+
+
+def test_cadena_omite_interes_humano_menor():
+    from informativo_raw.publisher.formatear_utils import generar_cadena
+    resultado = generar_cadena({
+        "sections": {
+            "NACIONALES": [
+                {"title": "La madre que fue condenada por dejar que su hijo paseara solo"},
+                {"title": "El Congreso debate una nueva ley de financiamiento"},
+            ],
+        },
+    })
+    assert resultado.startswith("El Congreso debate")
+
+
+def test_metadata_deduplicacion_no_se_publica():
+    texto = formatear({
+        "date": "viernes, 16 de octubre de 2026",
+        "sections": {
+            "NACIONALES": [{
+                "title": "Una noticia importante sobre el Congreso",
+                "preview": "El Congreso debatió una nueva iniciativa.",
+                "_merged": True,
+                "_cluster_size": 2,
+                "_cluster_sources": ["ANRED", "INFOGREMIALES"],
+            }],
+        },
+    })
+    assert "[+ANRED" not in texto
+    assert "INFOGREMIALES" not in texto
+
+
+def test_preview_limpia_puntos_suspensivos_y_espacios():
+    resultado = _limpiar_preview("El funcionario explicó el plan . La medida sigue […]")
+    assert resultado == "El funcionario explicó el plan. La medida sigue"
+
+
+def test_preview_limpia_boilerplate_wordpress_espanol():
+    texto = (
+        "Las fuerzas federales de Irak regresarán a la región del Kurdistán para asumir "
+        "el control de yacimientos petrolíferos, […] La entrada Medio Oriente. Bagdad "
+        "recuperará control se publicó primero en Resumen Latinoamericano."
+    )
+    resultado = _limpiar_preview(texto)
+    assert "La entrada" not in resultado
+    assert "[…]" not in resultado
+    assert "Kurdistán" in resultado
+
+
+def test_normalizar_titulo_limpia_comillas_pegadas_y_firma_final():
+    from informativo_raw.publisher.formatear_utils import _normalizar_titulo
+    raw = 'Mario Riorda, especialista en comunicación política“Se hablaba de la ola de ultraderecha”PorNatalia Aruguete y Bárbara Schijman'
+    limpio = _normalizar_titulo(raw)
+    assert "PorNatalia" not in limpio
+    assert "Schijman" not in limpio
+    assert 'política: “Se hablaba' in limpio
+
+
+
+
+def test_preview_elimina_firma_de_corresponsal():
+    texto = "Andrés Gil\n—Corresponsal en Washington"
+    assert _limpiar_preview(texto) == ""
+
+
+def test_preview_elimina_dateline_europapress_y_firmas_compuestas():
+    assert _limpiar_preview("BRUSELAS 23 Nov. (EUROPA PRESS) -") == ""
+    assert _limpiar_preview("Susana Lara - Agencia Tierra Viva\n —Rio Negro") == ""
+    assert _limpiar_preview("Nadia Luna—Antalya, Turquía") == ""
+    assert _limpiar_preview(
+        "Informe semanal del Instituto para el Desarrollo Social Argentino - IDeSA -"
+    ) == ""
+
+
+def test_clima_smn_traduce_strings_truncados_wttr():
+    from informativo_raw.publisher.clima_smn import _traducir_wttr_desc
+    assert _traducir_wttr_desc("Patchy light rain in area with thun") == "Lluvia ligera con tormenta"
+    assert _traducir_wttr_desc("Partly cloudy") == "Parcialmente nublado"
+
+
+def test_segundo_mensaje_identifica_edicion():
+    msg = generar_segundo_mensaje({
+        "date": "viernes, 16 de octubre de 2026",
+        "sections": {"NACIONALES": [{"title": "A", "source": "ANRED"}]},
+    })
+    assert "📰 EDICIÓN: viernes, 16 de octubre de 2026" in msg
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # Section ORDER (sin LOCALES, con GENERAL al final)
 # ══════════════════════════════════════════════════════════════════════════════
@@ -280,3 +470,93 @@ def test_segundo_mensaje_no_tiene_fuentes_en_primer_msg():
     texto = formatear(PAYLOAD_REAL)
     assert "FUENTES:" not in texto
     assert "📎 FUENTES" not in texto
+
+
+def test_preview_elimina_dateline_simple_all_caps_193717():
+    assert _limpiar_preview(
+        "BRASILIA.– El presidente Luiz Inacio Lula da Silva declaró este domingo."
+    ) == "El presidente Luiz Inacio Lula da Silva declaró este domingo."
+    assert _limpiar_preview(
+        "WASHINGTON — La Casa Blanca anunció nuevas medidas económicas."
+    ) == "La Casa Blanca anunció nuevas medidas económicas."
+    assert _limpiar_preview(
+        "BUENOS AIRES. – El Gobierno convocó a sesiones extraordinarias."
+    ) == "El Gobierno convocó a sesiones extraordinarias."
+    assert _limpiar_preview(
+        "SÃO PAULO – El ministro confirmó el acuerdo comercial."
+    ) == "El ministro confirmó el acuerdo comercial."
+    assert _limpiar_preview(
+        "NUEVA YORK.- Las acciones abrieron en alza este lunes."
+    ) == "Las acciones abrieron en alza este lunes."
+    # No debe alterar prosa ni códigos con dígitos/dos puntos
+    assert _limpiar_preview(
+        "COVID-19: qué cambió en el sistema de salud público."
+    ) == "COVID-19: qué cambió en el sistema de salud público."
+
+
+def test_metadatos_editoriales_internos_no_se_publican():
+    texto = formatear({
+        "date": "domingo, 20 de diciembre de 2026",
+        "sections": {
+            "NACIONALES": [{
+                "title": "Cooperativa textil recuperó puestos de trabajo",
+                "preview": "La asamblea de trabajadores confirmó la continuidad productiva.",
+                "score_editorial": 72.5,
+                "blindspot": True,
+            }],
+        },
+    })
+    assert "72.5" not in texto
+    assert "score_editorial" not in texto
+    assert "blindspot" not in texto.lower()
+
+
+def test_cierre_y_segundo_mensaje_centralizados_sin_drift():
+    from informativo_raw.publisher import formatear_pasquin, formatear_utils, formatear_whatsapp
+
+    assert formatear_pasquin.CANAL_LINK == formatear_utils.CANAL_LINK
+    assert formatear_pasquin.WHATSAPP_LINK == formatear_utils.WHATSAPP_LINK
+    assert formatear_pasquin.MP_ALIAS == formatear_utils.MP_ALIAS
+    assert formatear_whatsapp.CANAL_LINK == formatear_utils.CANAL_LINK
+    assert formatear_whatsapp.WHATSAPP_LINK == formatear_utils.WHATSAPP_LINK
+    assert formatear_whatsapp.MP_ALIAS == formatear_utils.MP_ALIAS
+
+    cierre = formatear_utils.render_cierre_ancla()
+    assert "Escribinos con tu comprobante y te hacemos llegar tu membresía" in cierre
+    assert "Mandanos el comprobante" not in cierre
+
+    data = {
+        "date": "domingo, 20 de diciembre de 2026",
+        "sections": {"NACIONALES": [{"title": "Nota de prueba", "source": "ANRED"}]},
+    }
+    segundo_sin_clima = formatear_utils.render_segundo_mensaje(data, incluir_clima=False)
+    assert "📰 EDICIÓN: domingo, 20 de diciembre de 2026" in segundo_sin_clima
+    assert "📎 FUENTES" in segundo_sin_clima
+    assert "• ANRED" in segundo_sin_clima
+    assert "Escribinos con tu comprobante y te hacemos llegar tu membresía" in segundo_sin_clima
+
+    with patch("informativo_raw.publisher.clima_smn.generar_bloque_clima", return_value=""):
+        wa_segundo = formatear_whatsapp._generar_segundo_mensaje_whatsapp(data)
+        tg_segundo = formatear_pasquin.generar_segundo_mensaje(data)
+    assert wa_segundo == tg_segundo
+
+
+def test_render_pasquin_body_fallback_truncar_en_whatsapp():
+    from informativo_raw.publisher.formatear_utils import render_pasquin_body
+    from informativo_raw.publisher.formatear_whatsapp import formatear_texto_completo
+
+    # Preview sin punto final: Telegram lo omite, WhatsApp hace fallback con _truncar
+    payload = {
+        "sections": {
+            "NACIONALES": [{
+                "title": "Titular de prueba sin punto en copete",
+                "preview": "Texto suficientemente largo para pasar el umbral pero sin puntuación final",
+            }],
+        },
+    }
+    tg_body = render_pasquin_body(payload, fallback_truncar=False, now=datetime(2026, 12, 20, 10, 0))
+    wa_body = formatear_texto_completo(payload)
+
+    assert "Texto suficientemente largo" not in tg_body
+    assert "Texto suficientemente largo" in wa_body
+

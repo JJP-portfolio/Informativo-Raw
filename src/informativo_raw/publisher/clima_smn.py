@@ -165,6 +165,45 @@ _WTTR_TO_ES = {
 }
 
 
+def _traducir_wttr_desc(desc_en: str) -> str:
+    """Traduce descripciones meteorológicas de wttr.in, incluyendo strings truncados."""
+    if not desc_en:
+        return "--"
+    desc_en = desc_en.strip()
+    if desc_en in _WTTR_TO_ES:
+        return _WTTR_TO_ES[desc_en]
+    low = desc_en.lower()
+    if "rain" in low and "thun" in low:
+        return "Lluvia ligera con tormenta"
+    if "thun" in low or "storm" in low:
+        return "Posibilidad de tormentas"
+    if "patchy" in low and "rain" in low:
+        return "Lluvia ligera irregular"
+    if "light rain" in low:
+        return "Lluvia ligera"
+    if "moderate rain" in low:
+        return "Lluvia moderada"
+    if "heavy rain" in low or "torrential" in low:
+        return "Lluvia intensa"
+    if "drizzle" in low:
+        return "Llovizna ligera"
+    if "snow" in low:
+        return "Nieve"
+    if "sleet" in low:
+        return "Aguanieve"
+    if "partly cloudy" in low:
+        return "Parcialmente nublado"
+    if "cloudy" in low:
+        return "Nublado"
+    if "overcast" in low:
+        return "Cubierto"
+    if "clear" in low or "sunny" in low:
+        return "Despejado"
+    if "mist" in low or "fog" in low or "haze" in low:
+        return "Neblina"
+    return desc_en
+
+
 def _fetch_wttr_fallback() -> list[dict]:
     """Fallback: fetch weather from wttr.in for key cities."""
     import time
@@ -200,7 +239,7 @@ def _fetch_wttr_fallback() -> list[dict]:
             current = data.get("current_condition", [{}])[0]
             temp = float(current.get("temp_C", 0))
             desc_en = current.get("weatherDesc", [{}])[0].get("value", "").strip()
-            desc = _WTTR_TO_ES.get(desc_en, desc_en)
+            desc = _traducir_wttr_desc(desc_en)
             result.append({
                 "name": name,
                 "province": name,
@@ -292,7 +331,7 @@ def _traducir_desc(desc: str) -> str:
     """Traduce descripción de clima al español."""
     if not desc:
         return "--"
-    return SMN_DESC_TO_ES.get(desc, desc)
+    return SMN_DESC_TO_ES.get(desc, _traducir_wttr_desc(desc))
 
 
 def generar_bloque_clima(estaciones: list[Estacion] = None) -> str:

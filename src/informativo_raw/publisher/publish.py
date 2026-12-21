@@ -66,31 +66,96 @@ def save_chat_id(chat_id: str):
     logger.info("chat_id guardado: %s", chat_id)
 
 
-def split_message(text, max_len=4090):
-    """Divide un texto en chunks que no superen max_len caracteres.
-    
-    Cada chunk se numera como (i/N) si hay más de uno.
-    """
+def split_message(text, max_len=3900):
+    """Divide por bloques editoriales, sin separar título y copete."""
     lines = text.split("\n")
+    if not any(line.startswith(("🔹 ", "📝 ")) for line in lines):
+        return _split_lines(text, max_len)
+
     chunks = []
     current = ""
+    pending_prefix = ""
+    article = None
+    current_section = ""
+    section_prefixes = ("🇦🇷 ", "🏛", "🌐 ", "📍 ", "⚽ ", "🔎 ", "🔍 ")
+
+    def flush_article():
+        nonlocal current, pending_prefix, article, current_section
+        if article is None:
+            return
+        prefix = pending_prefix
+        block = f"{prefix}\n{article}" if prefix else article
+        block = block.strip("\n")
+        if current and len(current) + len(block) + 2 > max_len:
+            chunks.append(current.rstrip())
+            continuation_prefix = current_section if current_section and not prefix else ""
+            current = (
+                f"{continuation_prefix}\n{article}"
+                if continuation_prefix else block
+            ).strip("\n")
+        elif current:
+            current += "\n\n" + block
+        else:
+            current = block
+        pending_prefix = ""
+        article = None
+
     for line in lines:
+        is_article = line.startswith(("🔹 ", "📝 "))
+        is_section = line.startswith(section_prefixes)
+        if is_article:
+            flush_article()
+            article = line
+        elif is_section and article is not None:
+            flush_article()
+            pending_prefix = f"{line}\n"
+            current_section = line
+        elif article is not None:
+            article += "\n" + line
+        else:
+            # La cabecera y cada encabezado de sección permanecen junto
+            # con la primera noticia que los sigue.
+            if line.strip():
+                pending_prefix = (
+                    f"{pending_prefix}\n{line}".strip("\n")
+                    if pending_prefix else line
+                )
+                if line.startswith(section_prefixes):
+                    current_section = line
+
+    flush_article()
+    if current:
+        chunks.append(current.rstrip())
+    return chunks
+
+
+def _split_lines(text, max_len):
+    """Compatibilidad para texto sin bloques editoriales reconocibles."""
+    if not text:
+        return []
+    chunks = []
+    current = ""
+    for line in text.split("\n"):
         if len(line) > max_len:
             if current:
-                chunks.append(current)
+                chunks.append(current.rstrip())
                 current = ""
-            for i in range(0, len(line), max_len):
-                chunks.append(line[i:i+max_len])
-            continue
-        if current and len(current) + len(line) + 1 > max_len:
-            chunks.append(current)
+            while len(line) > max_len:
+                cut = line[:max_len].rfind(" ")
+                if cut < max_len // 2:
+                    cut = max_len
+                chunks.append(line[:cut].rstrip())
+                line = line[cut:].lstrip()
+            current = line
+        elif current and len(current) + len(line) + 1 > max_len:
+            chunks.append(current.rstrip())
             current = line
         elif current:
             current += "\n" + line
         else:
             current = line
     if current:
-        chunks.append(current)
+        chunks.append(current.rstrip())
     return chunks
 
 
@@ -211,7 +276,7 @@ def update_docs(text, date_str):
 </div>
 {text}
 <div class="footer">
-  INFORMATIVORAW — <a href="https://github.com/sanolumpen/noticias-raw">GitHub</a>
+  INFORMATIVORAW — <a href="https://github.com/jonathanjavierpietracci/informativo-raw-portfolio">GitHub</a>
 </div>
 </body>
 </html>"""
@@ -293,11 +358,7 @@ def update_archive_index():
 
 
 def git_push():
-    """Commit y push al repo (solo archivos de publisher/).
-    
-    Corre desde el directorio raíz del repo para evitar paths duplicados.
-    REPO_DIR = ~/noticias-raw/publisher, GIT_ROOT = ~/noticias-raw
-    """
+    """Commit y push de docs/ desde la raíz del repositorio."""
     git_root = REPO_DIR
     try:
         subprocess.run(
@@ -444,21 +505,11 @@ def main():
     if not segundo_text:
         try:
             from informativo_raw.publisher.clima_smn import generar_bloque_clima
+            from informativo_raw.publisher.formatear_utils import render_cierre_ancla
+
             clima = generar_bloque_clima()
             if clima:
-                partes = [clima, "\u2501" * 37, "",
-                          "\U0001f4e2 INFORMATIVORAW",
-                          "Informaci\u00f3n cruda para gente cocida", "",
-                          "\U0001f517 Telegram: t.me/INFORMATIVORAW",
-                          "\U0001f4f1 WhatsApp: https://chat.whatsapp.com/INFORMATIVORAW", "",
-                          "\u2615 Apoy\u00e1 este proyecto:",
-                          "   Mercado Pago: MP_ALIAS_PLACEHOLDER",
-                          "   Mandanos el comprobante y activamos tu membres\u00eda", "",
-                          "Reproduzca esta informaci\u00f3n, comp\u00e1rtala, reenv\u00edela, "
-                          "p\u00f3ngala a circular por todos los medios a su alcance.",
-                          "Nueve de cada diez est\u00e1n esperando este informativo.",
-                          "El terror se basa en la incomunicaci\u00f3n. Rompa el aislamiento."]
-                segundo_text = "\n".join(partes)
+                segundo_text = "\n".join([clima, "\u2501" * 37, "", render_cierre_ancla()])
                 logger.info("Segundo mensaje auto-generado desde clima_smn.py")
         except Exception as e:
             logger.warning("No se pudo auto-generar segundo mensaje: %s", e)
