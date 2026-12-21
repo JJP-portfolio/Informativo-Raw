@@ -40,6 +40,10 @@ def articulo_to_dict(a: dict, tier_labeler):
         d["_cluster_size"] = a["_cluster_size"]
         d["_cluster_sources"] = a.get("_cluster_sources", [])
         d["_cluster_ids"] = a.get("_cluster_ids", [])
+    if "_score_editorial" in a and a["_score_editorial"] is not None:
+        d["score_editorial"] = round(float(a["_score_editorial"]), 2)
+    if "_blindspot" in a:
+        d["blindspot"] = bool(a["_blindspot"])
     # ── Etiqueta de transparencia (V3) ──
     label = tier_labeler(a.get("source", ""))
     if label:
@@ -50,7 +54,8 @@ def articulo_to_dict(a: dict, tier_labeler):
 def output_json(sections: dict, articles: list[dict], raw_count: int,
                 filtered_count: int, date_str: str, section_mode: str = "generic",
                 blindspots: list | None = None, alt_first: bool = False,
-                hitl: dict | None = None, *,
+                hitl: dict | None = None,
+                selection_profile: str = "comunitario", *,
                 section_order: list[str], section_namer, tier_labeler):
     data = {
         "date": date_str,
@@ -58,6 +63,7 @@ def output_json(sections: dict, articles: list[dict], raw_count: int,
         "filtered_count": filtered_count,
         "total_articles": len(articles),
         "section_mode": section_mode,
+        "selection_profile": selection_profile,
         "alt_first": alt_first,
         "sections": {},
     }

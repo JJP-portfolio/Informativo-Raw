@@ -269,3 +269,23 @@ def test_score_credibilidad_preview():
     b = {"title": "Test", "preview": "", "source": "NA"}
     score_b = _score_articulo(b)
     assert score > score_b
+
+
+def test_no_agrupa_temas_distintos_por_palabras_genericas_del_cuerpo():
+    """Paro de CGT (NA) y desalojo en Toay (ANRED) no deben fusionarse por 'diciembre/medida/modalidad/cuestionaron'."""
+    a_cgt = {
+        "id": 193488,
+        "source": "NA",
+        "title": "La CGT defendió el paro de cuatro horas y salió al cruce de los gremios disidentes",
+        "preview": "Buenos Aires, 20 de diciembre (NA) -- Gremios disidentes cuestionaron la modalidad de la medida anunciada.",
+    }
+    a_toay = {
+        "id": 185664,
+        "source": "ANRED",
+        "title": "La Pampa: el municipio de Toay busca ejecutar el desalojo de 10 familias",
+        "preview": "En diciembre, organizaciones cuestionaron la modalidad de la medida judicial contra la comunidad Chakra Raíz.",
+    }
+    match, _ = similitud_articulos(a_cgt, a_toay)
+    assert match is False
+    clusters = cluster_articles([a_cgt, a_toay])
+    assert len(clusters) == 2

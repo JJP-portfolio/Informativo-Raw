@@ -4,17 +4,14 @@ preview_utils.py — Lógica compartida de extracción de previews/copetes en vi
 """
 
 import logging
-import re
 import requests
 from bs4 import BeautifulSoup
 from informativo_raw.config import USER_AGENT
 
 logger = logging.getLogger(__name__)
 
-MAX_PREVIEW_LEN = 500
+MAX_PREVIEW_LEN = 900
 DEFAULT_TIMEOUT = 10
-
-# USER_AGENT = ... (borrada)
 
 BOILERPLATES = [
     # Páginas de suscripción/JS required

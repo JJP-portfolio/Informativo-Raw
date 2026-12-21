@@ -15,11 +15,13 @@ import os
 import re
 import sqlite3
 import sys
+import unicodedata
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "publisher"))
 
+from informativo_raw.classifier.geo_data import GEO_AR
 from informativo_raw.config import DB_PATH, SOURCES, USER_AGENT
 from informativo_raw.storage.sqlite_store import SqliteStore
 from informativo_raw.pasquin_sections import (
@@ -29,11 +31,15 @@ from informativo_raw.pasquin_sections import (
 )
 from informativo_raw.filter_engine import (
     es_farandula, es_lifestyle, es_soft_news, es_publinota, es_clickbait,
+    es_autoayuda, es_guia_compra_seo, es_policial_domestico,
     es_deporte_importante, es_geopolitica,
-    es_femicidio, tiene_cobertura_suficiente,
+    es_femicidio, tiene_cobertura_suficiente, es_agenda,
     cobertura_multifuente,
     es_evento_cultural_relevante, es_junk_title, es_horoscopo, es_clima_forecast,
     es_posible_ia, es_propaganda,
+    score_noticiabilidad_comunitaria,
+    CABLES_REF_ES, COMUNITARIAS_AR, MAINSTREAM_CONTRASTE,
+    SUR_GLOBAL_SOURCES, ZO_OTHER, ZO_STRICT,
     update_source_confidence,
     _extraer_terminos_clave, DEPORTE_ARG_PATTERNS,
     tier_de_fuente, max_por_fuente,
@@ -52,8 +58,6 @@ from informativo_raw.filter_engine import (
 FUENTES_LOCALES = TIER_ZO | TIER_COMUNITARIAS
 
 ZONA_OESTE_SOURCES = TIER_ZO
-
-NON_ARGENTINE_SOURCES = NON_ARGENTINE_SOURCES  # from filter_engine
 
 WEEKDAYS_ES = [
     "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo",
@@ -86,10 +90,12 @@ ZONA_OESTE_PARTIDOS = {
 
 PAISES_RELEVANTES = re.compile(
     r"(argentina|brasil|chile|uruguay|per[úu]|bolivia|paraguay|"
-    r"venezuela|colombia|ecuador|m[ée]xico|cuba|"
+    r"venezuela|colombia|ecuador|m[ée]xico|cuba|francia|france|"
+    r"españa|espana|spain|irlanda|ireland|alemania|italia|reino unido|"
     r"eeuu|estados unidos|united states|\busa\b|"
-    r"rusia|russia|ucrania|ukraine|china|"
-    r"\biran\b|israel|palestina|\bgaza\b|"
+    r"rusia|russia|ucrania|ukraine|china|jap[óo]n|taiw[áa]n|corea del (?:sur|norte)|"
+    r"\biran\b|ir[áa]n|irak|iraq|bagdad|kurdist[áa]n|siria|l[íi]bano|yemen|"
+    r"israel|palestina|\bgaza\b|medio oriente|oriente medio|sud[áa]n|"
     r"europa|europe|uni[óo]n europea|european union|otan|\bnato\b|"
     r"latinoam[ée]rica|am[ée]rica latina|latin america|"
     r"\bonu\b|united nations|\bfmi\b|banco mundial|world bank)",
@@ -99,7 +105,7 @@ PAISES_RELEVANTES = re.compile(
 ZONA_OESTE_KEYWORDS = re.compile(
     r"(mor[óo]n|ituzaing[óo]|merlo|hurlingham|"
     r"castelar|haedo|villa sarmiento|el palomar|"
-    r"villa tesei|william c\. morris|libertad|"
+    r"villa tesei|william c\. morris|(?:localidad|barrio|estaci[óo]n)\s+de\s+libertad|"
     r"ramos mej[ií]a|san justo|la tablada|"
     r"lomas del mirador|villa luzuriaga|"
     r"rafael castillo|gonz[áa]lez cat[áa]n|"
@@ -108,6 +114,7 @@ ZONA_OESTE_KEYWORDS = re.compile(
     r"tres de febrero|caseros|ciudadela|"
     r"general rodr[ií]guez|marcos paz|"
     r"pontevedra|san antonio de padua|"
+    r"la matanza|hospital posadas|unlam|"
     r"zona oeste|conurbano oeste)",
     re.I,
 )
@@ -116,6 +123,11 @@ PROVINCIAL_AMBA_KEYWORDS = re.compile(
     r"(provincia de buenos aires|gobierno bonaerense|"
     r"\bkicillof\b|amba|conurbano|"
     r"la plata|ruta provincial|"
+    r"ezpeleta|quilmes|berazategui|florencio varela|avellaneda|"
+    r"lomas de zamora|almirante brown|esteban echeverr[íi]a|ezeiza|"
+    r"san isidro|vicente l[óo]pez|san fernando|pilar|escobar|z[áa]rate|campana|"
+    r"luj[áa]n|mercedes|mar del plata|bah[íi]a blanca|tornquist|olavarr[íi]a|"
+    r"tandil|necochea|jun[íi]n|pergamino|san nicol[áa]s|chivilcoy|chascom[úu]s|"
     r"colectivo|tren\b(?!\s+de\s+aragua)|subte|"
     r"general paz|riccheri|panamericana|"
     r"au7|avenida|transporte público|"
@@ -125,6 +137,75 @@ PROVINCIAL_AMBA_KEYWORDS = re.compile(
     re.I,
 )
 
+
+def _sin_tildes(texto: str) -> str:
+    """Normaliza un texto quitando marcas diacríticas para matching geográfico."""
+    if not texto:
+        return ""
+    return "".join(
+        ch for ch in unicodedata.normalize("NFKD", texto)
+        if not unicodedata.combining(ch)
+    )
+
+
+_PROVINCIAS_INTERIOR = sorted(
+    (
+        _sin_tildes(nombre)
+        for nombre in GEO_AR["provincias"]
+        if nombre not in {"Buenos Aires", "CABA"}
+    ),
+    key=len,
+    reverse=True,
+)
+PROVINCIAS_INTERIOR_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(p) for p in _PROVINCIAS_INTERIOR) + r")\b",
+    re.I,
+)
+_CALLE_PREFIX_END_RE = re.compile(
+    r"\b(?:av\.?|avenida|calle|boulevard|blvd\.?|bv\.?|diag\.?|diagonal|"
+    r"pje\.?|pasaje|plaza|parque|paseo)\s+$",
+    re.I,
+)
+_PBA_ANCHOR_RE = re.compile(
+    r"(provincia de buenos aires|gobierno bonaerense|\bkicillof\b|\bamba\b|"
+    r"\bconurbano\b|\bla plata\b|\bbonaerense\b|\bceamse\b|\babsa\b|\baysa\b|"
+    r"quilmes|berazategui|florencio varela|avellaneda|lomas de zamora|"
+    r"almirante brown|esteban echeverria|ezeiza|san isidro|vicente lopez|"
+    r"san fernando|pilar|escobar|zarate|campana|lujan|mar del plata|"
+    r"bahia blanca|olavarria|tandil|necochea|junin|pergamino|san nicolas|"
+    r"chivilcoy|chascomus|tornquist|ezpeleta|general paz|riccheri|panamericana)",
+    re.I,
+)
+_SENALES_VECINALES_ZO_RE = re.compile(
+    r"\b(?:comedor(?:es)?|escuela(?:s)?|hospital(?:es)?|cooperativa(?:s)?|"
+    r"asamblea(?:s)?|vecin[oa]s|trabajador(?:es|as)|paro(?:s)?|protesta(?:s)?|"
+    r"tarifa(?:s)?|aumento(?:s)?|concejo\s+deliberante|obras?|tren(?:es)?|"
+    r"colectivo(?:s)?|seguridad\s+vial|inundaci[óo]n(?:es)?|barrio(?:s)?|"
+    r"municipio(?:s)?|salud|educaci[óo]n)\b",
+    re.I,
+)
+
+
+def _menciona_provincia_interior(texto: str) -> bool:
+    """Detecta provincias del interior evitando calles/avenidas homónimas."""
+    norm = _sin_tildes(texto)
+    for match in PROVINCIAS_INTERIOR_RE.finditer(norm):
+        prefijo = norm[max(0, match.start() - 24):match.start()]
+        if _CALLE_PREFIX_END_RE.search(prefijo):
+            continue
+        return True
+    return False
+
+
+def _es_provincial_amba(texto: str) -> bool:
+    """True si refiere a PBA/AMBA y no a otra provincia sin ancla bonaerense."""
+    if not PROVINCIAL_AMBA_KEYWORDS.search(texto):
+        return False
+    norm = _sin_tildes(texto)
+    if _menciona_provincia_interior(texto) and not _PBA_ANCHOR_RE.search(norm):
+        return False
+    return True
+
 CIENCIA_DUDOSA_PATTERNS = re.compile(
     r"(spacex|nasa|bitcoin|cripto|blockchain|"
     r"inteligencia\s+artificial.*\b(nueva|revolucion|increíble|inesperado)\b)",
@@ -132,6 +213,12 @@ CIENCIA_DUDOSA_PATTERNS = re.compile(
 )
 
 from informativo_raw.publisher.formatear_utils import SECTION_ORDER, SECTION_EMOJIS
+from informativo_raw.publisher.formatear_utils import (
+    _limpiar_preview,
+    _normalizar_texto,
+    _normalizar_titulo,
+    _truncar_preview,
+)
 from informativo_raw.hitl import HitlStore
 
 SECTION_NAMES_MAP = {
@@ -163,8 +250,8 @@ def formato_fecha_es(dt: datetime) -> str:
 
 
 def _texto_articulo(articulo: dict) -> str:
-    t = (articulo.get("title") or "").strip()
-    p = (articulo.get("preview") or "").strip()
+    t = _normalizar_titulo(articulo.get("title") or "")
+    p = _normalizar_texto(articulo.get("preview") or "").strip()
     return f"{t} {p}"
 
 
@@ -210,27 +297,97 @@ def _cruzar_con_factchecks(articulo: dict) -> list[dict]:
         return []
 
 
-def es_articulo_valido(articulo: dict, check_femicidio: bool = True) -> bool:
-    titulo = (articulo.get("title") or "").strip()
-    preview = (articulo.get("preview") or "").strip()
+def _motivo_descarte(articulo: dict, check_femicidio: bool = True) -> str | None:
+    """Devuelve el motivo de descarte editorial o None si el artículo es válido.
+
+    Anota flags laterales (_posible_ia, _propaganda, _desmentido, _chequeado_ref,
+    _cobertura_extra, _femicidio, _deporte) sobre `articulo`.
+    """
+    titulo = _normalizar_titulo(articulo.get("title") or "")
+    preview = _normalizar_texto(articulo.get("preview") or "").strip()
     source = articulo.get("source", "").upper()
 
     # ── Filtros de título ──
     if es_junk_title(articulo):
-        return False
+        return "titulo_invalido_o_truncado"
+    if re.search(r"(?:\.\.\.|…|\[\.\.\.\]|\[\u2026\]|The post\b)", titulo, re.I):
+        return "titulo_invalido_o_truncado"
+    if re.search(r"no disponible sin conexión", titulo, re.I):
+        return "titulo_invalido_o_truncado"
+    if re.search(
+        r"^(?:declaraci[oó]n del justicialismo|conflicto en medio oriente|"
+        r"conferencia de prensa|comunicado oficial)$",
+        titulo.strip(),
+        re.I,
+    ):
+        return "titulo_invalido_o_truncado"
+    # Extractores que pegan volanta+titular ("DonetskRusia ...", "gestiónEn medio ...").
+    if re.search(r"[a-záéíóúñ]{3,}[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,}", titulo):
+        return "titulo_invalido_o_truncado"
+    if re.search(r"[a-záéíóúñ]{4,}(?:En|El|La|Los|Las|Un|Una|De|Del|Por|Con|Sin)\s", titulo):
+        return "titulo_invalido_o_truncado"
+    if re.search(r"\b(?:en|de)\s+\d+(?:\s+años?)?$", titulo, re.I):
+        return "titulo_invalido_o_truncado"
 
-    # ── Filtro de astrología/horóscopo (issue #5) ──
-    if es_horoscopo(articulo):
-        return False
-
-    # ── Filtro de pronóstico del clima (issue #6) ──
-    if es_clima_forecast(articulo):
-        return False
+    if es_horoscopo(articulo) or es_clima_forecast(articulo):
+        return "horoscopo_o_clima"
 
     if not preview and JUNK_LIST_PATTERN.search(titulo):
-        return False
+        return "titulo_invalido_o_truncado"
+    # Columna de opinión autoral pura ("Autor: 'Cita' — En su editorial...")
+    if re.match(
+        r"^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,3}:\s*[“\"«]",
+        titulo,
+    ) and re.search(r"\b(?:en su editorial|columna de opini[óo]n|en su columna)\b", preview, re.I):
+        return "otros_filtros_editoriales"
+    if re.search(r"no disponible sin conexión", preview, re.I):
+        return "sin_preview"
+    # Validar post-limpieza (quita pie Yoast, datelines y firmas vacías) para feeds WordPress legítimos.
+    preview_limpio = _limpiar_preview(preview)
+    if not preview_limpio:
+        return "sin_preview"
+    if re.search(r"(?:The post\b|\[\.\.\.\]|\[\u2026\])", preview_limpio, re.I):
+        return "otros_filtros_editoriales"
+    # 60+ chars sin oración completa = preview truncado o cabecera sin punto.
+    if len(preview_limpio) >= 60 and not _truncar_preview(preview_limpio, 1100):
+        return "otros_filtros_editoriales"
+    preview = preview_limpio
+    # Dateline suelto sin copete
+    if re.fullmatch(
+        r"[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ .,'-]{1,40}\s+\d{1,2}\s+\w+\.?"
+        r"\s+\([A-ZÁÉÍÓÚÑa-záéíóúñ\s.]{2,25}\)\s*[-–—]?",
+        preview.strip(),
+        re.I,
+    ):
+        return "sin_preview"
+    # Firma aislada sin copete
+    if re.fullmatch(
+        r"(?:[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ'’-]+(?:\s+|$)){2,4}",
+        preview.strip(),
+    ):
+        return "sin_preview"
+    if re.search(
+        r"(?:enjoy the videos and music you love|share original content|"
+        r"subscribe to our channel|watch the latest videos)",
+        preview,
+        re.I,
+    ):
+        return "otros_filtros_editoriales"
 
-    # ── Filtro de idioma: solo español (excepto cables internacionales) ──
+    # Descartar cables que llegan íntegramente en inglés.
+    if re.search(
+        r"\b(?:explains|responsibility|humanitarian situation|"
+        r"backed the|intention to help|safety of|vital supplies)\b",
+        f"{titulo} {preview}",
+        re.I,
+    ) and not re.search(
+        r"\b(?:el|la|los|las|de|del|que|con|para|por|una|un|"
+        r"presidente|gobierno|rusia|ucrania|argentina)\b",
+        f"{titulo} {preview}",
+        re.I,
+    ):
+        return "otros_filtros_editoriales"
+
     if source not in ZONA_OESTE_SOURCES and source not in TIER_FACTCHECK \
        and source not in TIER_CABLES_ES:
         texto = f"{titulo} {preview}"
@@ -240,69 +397,64 @@ def es_articulo_valido(articulo: dict, check_femicidio: bool = True) -> bool:
             r"más|sin|entre|sobre|tras|durante|mediante|"
             r"gobierno|presidente|ministr[oa]|aumento|jubilad[oa]|"
             r"argentina|argentino|naci[óo]n|pa[ií]s|buenos\s+aires|"
-            r"\w+ción\b|\w+dad\b|\w+miento\b|\w+mente\b)",
+            r"\w+ción\b|\w+dad\b|\w+miento\b|\w+mente\b)\b",
             texto, re.I):
-            return False
+            return "otros_filtros_editoriales"
 
-    # ── Filtro de relevancia para fuentes internacionales ──
     if source in (TIER_CABLES - {"NA"}) | TIER_SECUNDARIAS:
         texto = f"{titulo} {preview}"
         if not PAISES_RELEVANTES.search(texto) and not es_geopolitica(articulo):
-            return False
+            return "otros_filtros_editoriales"
 
-    # ── Filtro Europa Press: solo política/conflicto ──
+    # Europa Press: solo política/conflicto (fallback por contenido sin IPTC).
     if source == "EUROPAPRESS":
         cls = _parse_classification(articulo)
         categoria = (cls.get("topic", {}).get("categoria") or "").lower()
         if not any(k in categoria for k in ["politica", "geopolitica", "conflicto"]):
-            # Fallback por contenido si no hay clasificación IPTC
             if not PAISES_RELEVANTES.search(texto) and not es_geopolitica(articulo):
-                return False
+                return "otros_filtros_editoriales"
 
-    # ── Lifestyle (cocina, belleza, bienestar) — excepto ZO ──
-    if source not in TIER_ZO and es_lifestyle(articulo):
-        return False
-
-    # ── Soft news / interés humano blando (actos escolares, egresados) ──
+    # ── Filtros editoriales por categoría ──
+    if es_autoayuda(articulo):
+        return "autoayuda"
+    if es_guia_compra_seo(articulo):
+        return "guia_compra_seo"
+    if es_policial_domestico(articulo):
+        return "policial_domestico"
+    # Lifestyle: ZO pasa solo con señal vecinal.
+    if es_lifestyle(articulo):
+        if source not in TIER_ZO or not _SENALES_VECINALES_ZO_RE.search(f"{titulo} {preview}"):
+            return "farandula_o_lifestyle"
     if es_soft_news(articulo):
-        return False
-
-    # ── Publi-notas ──
+        return "soft_news"
     if es_publinota(articulo):
-        return False
-
-    # ── Clickbait / noticias de servicio ──
+        return "publinota"
+    if es_agenda(articulo):
+        return "agenda_promocional"
     if es_clickbait(articulo) and source not in TIER_CABLES \
        and source not in TIER_MAINSTREAM:
-        return False
-
-    # ── Farándula ──
+        return "clickbait"
     if es_farandula(articulo):
-        return False
-
-    # ── Religión / vaticano ──
+        return "farandula_o_lifestyle"
     if es_religion(articulo) and source not in TIER_CABLES \
        and source not in TIER_MAINSTREAM:
-        return False
-
-    # ── Ciencia dudosa (fuente única no agencia) ──
+        return "otros_filtros_editoriales"
     if es_ciencia_dudosa(articulo):
-        return False
+        return "otros_filtros_editoriales"
 
-    # ── Detección de IA: descarte automático si ≥ 0.6 (excepto ZO) ──
+    # ── IA y propaganda (propaganda marca, no descarta) ──
     if source not in TIER_ZO:
         ia_score = es_posible_ia(articulo)
-        if ia_score >= 0.6:
-            return False
-        if ia_score >= 0.3:
+        if ia_score >= 0.6 and source not in (TIER_CABLES | TIER_MAINSTREAM | TIER_COMUNITARIAS | TIER_FACTCHECK):
+            return "otros_filtros_editoriales"
+        if ia_score >= 0.4:
             articulo["_posible_ia"] = ia_score
 
-    # ── Detección de propaganda: marca, no descarta ──
     tecnicas = es_propaganda(articulo)
     if tecnicas:
         articulo["_propaganda"] = tecnicas
 
-    # ── Chequeado cross-reference ──
+    # ── Cruce con fact-checks de Chequeado ──
     factchecks = _cruzar_con_factchecks(articulo)
     for fc in factchecks:
         verdict = (fc.get("verdict") or "").lower()
@@ -314,53 +466,63 @@ def es_articulo_valido(articulo: dict, check_femicidio: bool = True) -> bool:
     # ── Cobertura multi-fuente (fuentes de baja confianza) ──
     pasa_cobertura, fuentes_extra = cobertura_multifuente(articulo)
     if not pasa_cobertura:
-        return False
+        return "otros_filtros_editoriales"
     if fuentes_extra:
         articulo["_cobertura_extra"] = fuentes_extra
 
-    # ── Femicidio: solo pasa si cobertura suficiente (≥4 medios) ──
+    # ── Femicidio: requiere cobertura suficiente (≥4 medios) ──
     if es_femicidio(articulo) and check_femicidio:
         if not tiene_cobertura_suficiente(articulo, min_medios=4):
-            return False
+            return "otros_filtros_editoriales"
         articulo["_femicidio"] = True
 
     # ── Eventos culturales: solo artistas relevantes (excepto ZO) ──
+    texto = _texto_articulo(articulo)
     if source not in TIER_ZO:
-        categoria = (articulo.get("category") or "").lower()
-        texto = _texto_articulo(articulo)
         es_cultural = any(k in texto for k in [
             "concierto", "show", "recital", "festival", "toca", "banda",
             "música", "artista", "cantante",
         ])
         if es_cultural and not es_evento_cultural_relevante(articulo):
-            return False
+            return "otros_filtros_editoriales"
 
-    # ── Deportes: solo si hay importancia argentina (excepto ZO) ──
-    if source not in TIER_ZO and ("deporte" in categoria
-       or any(k in texto for k in [
-            "fútbol", "deporte", "partido", "campeón", "gol",
+    # ── Deportes: solo con importancia argentina (excepto ZO) ──
+    cls_topic = (_parse_classification(articulo).get("topic", {}).get("categoria") or "").lower()
+    url_str = (articulo.get("url") or "").lower()
+    texto_low = texto.lower()
+    es_contexto_deportivo = (
+        any(k in texto_low for k in [
+            "fútbol", "futbol", "deporte", "partido", "campeón", "gol",
+            "tenis", "atp finals", "grand slam", "liga de naciones",
+            "seleccionador", "champions league", "premier league",
+            "bundesliga", "serie a", "nba", "nfl", "motogp",
         ])
-       or DEPORTE_ARG_PATTERNS.search(texto)):
+        or bool(re.search(r"/(?:deportes?|sports?|tenis|futbol)/", url_str))
+        or "deporte" in cls_topic
+        or "deporte" in (articulo.get("category") or "").lower()
+        or bool(DEPORTE_ARG_PATTERNS.search(texto))
+    )
+    if source not in TIER_ZO and es_contexto_deportivo:
         if not es_deporte_importante(articulo):
-            return False
+            return "otros_filtros_editoriales"
         articulo["_deporte"] = True
+        articulo.pop("_propaganda", None)
 
-    # ── Preview mínimo (excepto FACTCHECK, cables, mainstream, ZO y comunitarias) ──
+    # ── Preview mínimo obligatorio ──
+    if preview != "Contenido pendiente de enriquecimiento." and len(preview) < 50:
+        return "sin_preview"
     if source not in TIER_FACTCHECK \
        and source not in TIER_CABLES \
        and source not in TIER_MAINSTREAM and source not in TIER_ZO \
        and source not in TIER_COMUNITARIAS:
-         if len(preview) < MIN_PREVIEW_LEN:
-             return False
+        if len(preview) < MIN_PREVIEW_LEN:
+            return "sin_preview"
 
-    # ── Preview ínfimo incluso tras enrich: artículo sin sustancia ──
-    if len(preview) < 30 and source not in TIER_CABLES \
-       and source not in TIER_MAINSTREAM and source not in TIER_ZO \
-       and source not in TIER_COMUNITARIAS \
-       and source not in TIER_FACTCHECK:
-         return False
+    return None
 
-    return True
+
+def es_articulo_valido(articulo: dict, check_femicidio: bool = True) -> bool:
+    return _motivo_descarte(articulo, check_femicidio=check_femicidio) is None
 
 
 def _parse_classification(articulo: dict) -> dict:
@@ -376,8 +538,10 @@ def _parse_classification(articulo: dict) -> dict:
 
 
 def clasificar_articulo(articulo: dict) -> str:
-    source = articulo.get("source", "").upper()
+    raw_source = articulo.get("source", "").upper()
+    source = raw_source.split(",")[0].strip()
     texto = _texto_articulo(articulo)
+    titulo = _normalizar_titulo(articulo.get("title") or "")
 
     # ── 1. Flags de contenido directo (universales) ──
     if articulo.get("_deporte"):
@@ -388,25 +552,81 @@ def clasificar_articulo(articulo: dict) -> str:
 
     # ── 2. Contenido: clasificar por texto, no por fuente ──
 
-    if source in ZONA_OESTE_SOURCES and ZONA_OESTE_KEYWORDS.search(texto):
+    # 2. Zona Oeste: fuentes argentinas que mencionen municipios de Zona Oeste
+    if source not in NON_ARGENTINE_SOURCES and (
+        ZONA_OESTE_KEYWORDS.search(titulo)
+        or (source in ZONA_OESTE_SOURCES and ZONA_OESTE_KEYWORDS.search(texto))
+    ):
         return "ZONA OESTE"
 
-    # 2b. Nacional: menciones a entidades argentinas específicas
-    if re.search(r"(argentina|argentino|gobierno nacional|casa rosada|"
-                 r"congreso de la naci[óo]n|presupuesto nacional|"
-                 r"ley de bases|dnu\b|banco central|"
-                 r"indec\b|paro nacional|"
-                 r"presidente\s+argentino|presidente\s+de\s+argentina|"
-                 r"inflaci[óo]n|d[óo]lar|tipo de cambio)", texto, re.I):
+    if source == "NA" and re.search(r"\bargentin", titulo, re.I):
         return "NACIONALES"
 
-    # 2d. Internacional (incluye geopolítica)
-    if PAISES_RELEVANTES.search(texto) or es_geopolitica(articulo):
+    # Una noticia cuyo titular está centrado en otro país no debe caer en
+    # NACIONALES solo porque el copete mencione a una figura argentina.
+    _MARCADORES_NACIONALES = (
+        r"\b(argentina|argentino|gobierno nacional|casa rosada|"
+        r"congreso de la naci[óo]n|presupuesto nacional|ley de bases|"
+        r"dnu\b|banco central|indec\b|paro nacional|\buba\b|"
+        r"ministerio de (?:capital humano|econom[íi]a|salud|seguridad|defensa|justicia)|"
+        r"villarruel|kicillof|caputo|bullrich|francos|adorni|quirno|"
+        r"sturzenegger|petri|c[úu]neo libarona|canciller[íi]a|"
+        r"corte suprema|comodoro py|cgt\b|cta\b|ate\b|anses\b|afip\b|arca\b|pami\b)\b"
+    )
+    if (
+        PAISES_RELEVANTES.search(titulo)
+        and not re.search(_MARCADORES_NACIONALES, titulo, re.I)
+        and not _menciona_provincia_interior(titulo)
+    ):
         return "INTERNACIONALES"
 
-    # 2c. Provincial / AMBA
-    if PROVINCIAL_AMBA_KEYWORDS.search(texto):
+    # 2b. Nacional: menciones a entidades argentinas específicas o provincias del interior
+    if (
+        re.search(
+            r"\b(argentina|argentino|gobierno nacional|casa rosada|"
+            r"congreso de la naci[óo]n|presupuesto nacional|"
+            r"ley de bases|dnu\b|banco central|"
+            r"indec\b|paro nacional|\buba\b|"
+            r"ministerio de (?:capital humano|econom[íi]a|salud|seguridad|defensa|justicia)|"
+            r"presidente\s+argentino|presidente\s+de\s+argentina|"
+            r"inflaci[óo]n|d[óo]lar|tipo de cambio|"
+            r"milei|villarruel|caputo|bullrich|francos|adorni|quirno|"
+            r"sturzenegger|petri|c[úu]neo libarona|canciller[íi]a|"
+            r"corte suprema|comodoro py|cgt\b|cta\b|anses\b|afip\b|arca\b|pami\b|"
+            r"universidad(?:es)?\s+(?:públicas|nacionales)|"
+            r"marcha federal|ley de financiamiento universitario)\b",
+            texto,
+            re.I,
+        )
+        or (
+            _menciona_provincia_interior(texto)
+            and not (
+                _PBA_ANCHOR_RE.search(_sin_tildes(titulo))
+                and not _menciona_provincia_interior(titulo)
+            )
+        )
+    ):
+        return "NACIONALES"
+
+    # 2c. Provincial / AMBA (antes de internacional en cuerpo para que notas
+    # del Conurbano no caigan en INTERNACIONALES por menciones secundarias)
+    if _es_provincial_amba(texto) and not PAISES_RELEVANTES.search(titulo):
         return "PROVINCIAL_AMBA"
+
+    # 2d. Internacional (incluye geopolítica y secciones /mundo/ de diarios)
+    url_low = (articulo.get("url") or "").lower()
+    if (
+        PAISES_RELEVANTES.search(texto)
+        or es_geopolitica(articulo)
+        or any(seg in url_low for seg in ("/mundo/", "/internacional/", "/new-york-times-international"))
+    ):
+        return "INTERNACIONALES"
+
+    if _es_provincial_amba(texto):
+        return "PROVINCIAL_AMBA"
+
+    if source == "NA":
+        return "NACIONALES"
 
     # ── 3. Clasificación por IPTC / geodatos (fallback) ──
     cls = _parse_classification(articulo)
@@ -426,11 +646,8 @@ def clasificar_articulo(articulo: dict) -> str:
         if ZONA_OESTE_KEYWORDS.search(texto):
             return "ZONA OESTE"
         # Fuente ZO sin contenido ZO → PROVINCIAL_AMBA
-        if PROVINCIAL_AMBA_KEYWORDS.search(texto):
+        if _es_provincial_amba(texto):
             return "PROVINCIAL_AMBA"
-
-    if source == "NA":
-        return "NACIONALES"
 
     if source in TIER_CABLES:
         return "INTERNACIONALES"
@@ -446,46 +663,115 @@ def clasificar_articulo(articulo: dict) -> str:
 
 # ── Enriquecimiento de previews ────────────────────────────────────────────
 
+def _needs_preview_enrichment(a: dict) -> bool:
+    raw = (a.get("preview") or "").strip()
+    cleaned = _limpiar_preview(raw)
+    if not cleaned or len(cleaned) < 100:
+        return True
+    if not _truncar_preview(cleaned, 1100):
+        return True
+    if len(raw) >= 490 and not raw.endswith((".", "!", "?", "…")):
+        return True
+    return False
+
+
 def enrich_articles_previews(articles: list[dict], timeout: int = 15) -> list[dict]:
-    """Corre preview_enricher.py en artículos con preview < 100 caracteres."""
-    needs_enrich = [
-        a for a in articles
-        if not (a.get("preview") or "").strip()
-        or len((a.get("preview") or "").strip()) < 100
-    ]
+    """Enriquece previews vacíos, cortos o truncados (HTTP + fallback Fuentes de Fuentes)."""
+    needs_enrich = [a for a in articles if _needs_preview_enrichment(a)]
     if not needs_enrich:
         return articles
 
     ids_to_enrich = [a["id"] for a in needs_enrich]
+    enriched_map: dict[int, str] = {}
 
     try:
         import informativo_raw.preview_enricher as preview_enricher
         preview_enricher.DB_PATH = DB_PATH
-        enriched = preview_enricher.enrich_articles(ids_to_enrich, timeout=timeout)
+        enriched = preview_enricher.enrich_articles(
+            ids_to_enrich, timeout=timeout, force_incomplete=True,
+        )
+        enriched_map = {aid: text for aid, text in enriched.items()}
     except Exception as e:
-        print(f"  ⚠ Enrichment falló: {e}", file=sys.stderr)
-        return articles
+        print(f"  ⚠ Enrichment HTTP falló: {e}", file=sys.stderr)
 
-    enriched_map = {aid: text for aid, text in enriched.items()}
     ok = 0
     fail = 0
+    still_missing: list[dict] = []
     for a in articles:
         aid = a["id"]
         if aid in enriched_map and enriched_map[aid]:
-            a["preview"] = enriched_map[aid]
-            ok += 1
-        elif aid in enriched_map:
-            fail += 1
+            preview = _limpiar_preview_enriquecido(
+                a.get("title", ""), enriched_map[aid],
+            )
+            if preview and _truncar_preview(preview, 1100):
+                a["preview"] = preview
+                ok += 1
+            else:
+                still_missing.append(a)
+        elif aid in ids_to_enrich:
+            still_missing.append(a)
+
+    # Nivel 2: Fallback cross-source ("Fuentes de Fuentes" — preview_matcher.py)
+    if still_missing:
+        try:
+            from informativo_raw.sources.preview_matcher import buscar_match_en_db
+            with sqlite3.connect(DB_PATH) as conn:
+                cur = conn.cursor()
+                for a in still_missing:
+                    matched = buscar_match_en_db(
+                        cur,
+                        a.get("title", ""),
+                        a["id"],
+                        a.get("source", ""),
+                        days_window=3,
+                        min_preview_len=100,
+                        min_score=0.30,
+                    )
+                    if matched:
+                        cleaned_match = _limpiar_preview_enriquecido(a.get("title", ""), matched)
+                        if cleaned_match and _truncar_preview(cleaned_match, 1100):
+                            a["preview"] = cleaned_match
+                            ok += 1
+                            continue
+                    fail += 1
+        except Exception as e:
+            print(f"  ⚠ Cross-source preview matcher falló: {e}", file=sys.stderr)
+            fail += len(still_missing)
 
     if needs_enrich:
         print(f"  ℹ Enrich: {ok}/{len(ids_to_enrich)} ok, {fail} fallaron", file=sys.stderr)
         if fail > 0:
-            fallaron = [f"ID {a['id']} ({a.get('source','?')})" for a in needs_enrich
-                        if enriched_map.get(a['id'], "") == ""]
+            fallaron = [
+                f"ID {a['id']} ({a.get('source','?')})"
+                for a in needs_enrich
+                if _needs_preview_enrichment(a)
+            ]
             if fallaron:
-                print(f"     Sin preview: {', '.join(fallaron)}", file=sys.stderr)
+                print(f"     Sin preview válido: {', '.join(fallaron)}", file=sys.stderr)
 
     return articles
+
+
+def _limpiar_preview_enriquecido(titulo: str, preview: str) -> str:
+    """Quita artefactos conocidos del extractor antes de validar/publicar."""
+    texto = _limpiar_preview(_normalizar_texto(preview or "")).strip()
+    texto = re.sub(r"\s*No disponible sin conexión\.?\s*$", "", texto, flags=re.I)
+    titulo_limpio = _normalizar_titulo(titulo or "").strip()
+    if titulo_limpio and texto.casefold().startswith(titulo_limpio.casefold()):
+        resto = texto[len(titulo_limpio):].lstrip(" \t:;,-—–.")
+        if resto:
+            texto = resto
+    return texto.strip()
+
+
+def diagnosticar_descartes(articles: list[dict]) -> dict[str, int]:
+    """Contabiliza el motivo principal de descarte para artículos inválidos."""
+    counts: dict[str, int] = {}
+    for articulo in articles:
+        reason = _motivo_descarte(dict(articulo))
+        if reason is not None:
+            counts[reason] = counts.get(reason, 0) + 1
+    return counts
 
 
 # ── Dry-run / Expand / Review ──────────────────────────────────────────
@@ -532,6 +818,8 @@ def _do_expand(aid: int):
     print(f"  CUERPO COMPLETO (fetch desde URL):")
 
     try:
+        import requests
+
         headers = {
             "User-Agent": USER_AGENT
         }
@@ -736,11 +1024,17 @@ def _seleccion_diversa(articles: list[dict], cupo: int) -> list[dict]:
 
 def fetch_latest_articles(limit: int, exclude_ids: set[int] | None = None,
                           ref_date: str | None = None,
-                          alt_first: bool = False) -> list[dict]:
+                          alt_first: bool = False,
+                          allow_enrichment_candidates: bool = False,
+                          perfil: str = "comunitario",
+                          days: int | None = None) -> list[dict]:
     from informativo_raw.pasquin_selection import fetch_latest_articles as fetch
     return fetch(
         limit, exclude_ids=exclude_ids, ref_date=ref_date, alt_first=alt_first,
         article_validator=es_articulo_valido,
+        allow_enrichment_candidates=allow_enrichment_candidates,
+        perfil=perfil,
+        days=days,
     )
 
 
@@ -759,8 +1053,9 @@ TIER_LABELS = {
 
 
 def get_tier_label(source_key: str) -> str:
-    """Devuelve la etiqueta de transparencia para una fuente."""
-    tier = tier_de_fuente(source_key)
+    """Devuelve la etiqueta de transparencia para una fuente (o cluster de fuentes)."""
+    primary = (source_key or "").split(",")[0].strip()
+    tier = tier_de_fuente(primary)
     return TIER_LABELS.get(tier, "")
 
 
@@ -812,10 +1107,12 @@ def _articulo_to_dict(a: dict) -> dict:
 def output_json(sections: dict, articles: list[dict], raw_count: int,
                 filtered_count: int, date_str: str, section_mode: str = "generic",
                 blindspots: list | None = None, alt_first: bool = False,
-                hitl: dict | None = None):
+                hitl: dict | None = None,
+                selection_profile: str = "comunitario"):
     return _render_json(
         sections, articles, raw_count, filtered_count, date_str, section_mode,
-        blindspots, alt_first, hitl, section_order=SECTION_ORDER,
+        blindspots, alt_first, hitl, selection_profile=selection_profile,
+        section_order=SECTION_ORDER,
         section_namer=_nombre_seccion, tier_labeler=get_tier_label,
     )
 
@@ -873,18 +1170,33 @@ def main():
                         help="Modo interactivo: pregunta artículo por artículo antes de incluir")
     parser.add_argument("--review-batch", action="store_true",
                         help="Modo HITL por tanda: muestra candidatos y recibe y/n en una línea")
+    parser.add_argument("--create-run", action="store_true",
+                        help="Crea un HITL run en estado 'review' con los candidatos y devuelve run_id en _hitl")
     parser.add_argument("--resume-run", type=str, default="",
                         help="Reanudar un HITL run existente por su ID")
+    parser.add_argument("--approve-ids", type=str, default="",
+                        help="Aprobar explícitamente una lista de IDs sobre --resume-run (para HITL conversacional)")
     parser.add_argument("--date", type=str, default="today",
                         help="Fecha en formato YYYY-MM-DD o 'today' (default: today)")
     parser.add_argument("--no-dedup", action="store_true",
                         help="Desactivar deduplicación: no agrupar artículos del mismo tema")
     parser.add_argument("--alt-first", action="store_true",
-                        help="Priorizar fuentes comunitarias/alternativas sobre cables y mainstream")
+                        help="Alias compatible: fuerza --perfil comunitario")
+    parser.add_argument("--perfil", choices=["comunitario", "equilibrado", "cables"],
+                        default="comunitario",
+                        help="Perfil de selección editorial (default: comunitario)")
+    parser.add_argument("--days", type=int, default=0,
+                        help="Si > 0, fija ambas ventanas temporales en days * 24 horas")
+    parser.add_argument("--diagnose", action="store_true",
+                        help="Imprimir desglose de motivos de descarte en stderr")
     parser.add_argument("--section-override", type=str, default="",
                         help="Override manual de secciones. JSON: {\"id\": \"SECCION\", ...}. "
                              "Ej: '{\"58411\": \"NACIONALES\", \"58398\": \"NACIONALES\"}'")
     args = parser.parse_args()
+    if args.review_batch:
+        args.review = True
+    perfil_efectivo = "comunitario" if args.alt_first else args.perfil
+    days_override = args.days if args.days and args.days > 0 else None
 
     if args.date == "today":
         now = datetime.now()
@@ -914,8 +1226,16 @@ def main():
         if not run:
             print(f"❌ HITL run inexistente: {args.resume_run}", file=sys.stderr)
             sys.exit(1)
-        raw_articles = fetch_articles_by_ids(run["candidate_ids"])
-        args.review = True
+        candidate_ids = list(run["candidate_ids"])
+        if args.approve_ids:
+            extra_approved = [
+                int(x.strip()) for x in args.approve_ids.split(",")
+                if x.strip() and int(x.strip()) not in candidate_ids
+            ]
+            candidate_ids.extend(extra_approved)
+        raw_articles = fetch_articles_by_ids(candidate_ids)
+        if not args.approve_ids:
+            args.review = True
     elif args.feedback == "keep":
         if args.ids:
             kept = fetch_articles_by_ids([int(x.strip()) for x in args.ids.split(",") if x.strip()])
@@ -957,12 +1277,19 @@ def main():
         limit = min(max(args.limit, 1), 30)
         raw_articles = fetch_latest_articles(limit, exclude_ids=exclude_set,
                                              ref_date=now.strftime("%Y-%m-%d"),
-                                             alt_first=args.alt_first)
+                                             alt_first=args.alt_first,
+                                             allow_enrichment_candidates=args.enrich,
+                                             perfil=perfil_efectivo,
+                                             days=days_override)
     else:
         parser.print_help()
         sys.exit(1)
 
     raw_count = len(raw_articles)
+
+    for article in raw_articles:
+        article["title"] = _normalizar_titulo(article.get("title") or "")
+        article["preview"] = _limpiar_preview(_normalizar_texto(article.get("preview") or ""))
 
     # Enriquecer previews ANTES de validar (para que preview vacío no mate artículos)
     if args.enrich and raw_articles:
@@ -972,6 +1299,12 @@ def main():
         enriched_count = after - before
         if enriched_count > 0:
             print(f"  ✓ Previews enriquecidos: {enriched_count}", file=sys.stderr)
+
+    if args.diagnose and raw_articles:
+        desglose = diagnosticar_descartes(raw_articles)
+        if desglose:
+            resumen = ", ".join(f"{k}={v}" for k, v in sorted(desglose.items()))
+            print(f"  📊 Diagnóstico de descartes: {resumen}", file=sys.stderr)
 
     articles = [a for a in raw_articles if es_articulo_valido(a)]
     # Excluir artículos de secciones no deseadas (DEPORTES con falsos positivos)
@@ -990,6 +1323,61 @@ def main():
                     if sec in SECTION_ORDER:
                         articles.append(a)
 
+    # Recalcular score editorial final tras enriquecimiento/re-validación
+    for a in articles:
+        bd = score_noticiabilidad_comunitaria(
+            a,
+            is_blindspot=bool(a.get("_blindspot")),
+            return_breakdown=True,
+        )
+        a["_score_editorial"] = bd["score"]
+        a["_score_breakdown"] = bd
+        a["_blindspot"] = bool(bd["is_blindspot"])
+    if args.limit > 0 and not args.ids:
+        articles.sort(
+            key=lambda a: (a.get("_score_editorial", 0.0), a.get("scraped_at", "")),
+            reverse=True,
+        )
+
+    if args.diagnose and articles:
+        def _bucket_diag(art: dict) -> str:
+            if art.get("_bucket"):
+                return str(art["_bucket"])
+            src = (art.get("source") or "").upper().split(",")[0].strip()
+            if src in COMUNITARIAS_AR:
+                return "comunitarias_ar"
+            if src in SUR_GLOBAL_SOURCES:
+                return "sur_global"
+            if src in ZO_STRICT:
+                return "zo_strict"
+            if src in ZO_OTHER:
+                return "zo_other"
+            if src in TIER_FACTCHECK:
+                return "factcheck"
+            if src in CABLES_REF_ES:
+                return "cables_es"
+            if src in MAINSTREAM_CONTRASTE:
+                return "mainstream"
+            return "otros"
+
+        buckets: dict[str, int] = {}
+        scores: list[float] = []
+        bs_count = 0
+        for a in articles:
+            b = _bucket_diag(a)
+            buckets[b] = buckets.get(b, 0) + 1
+            scores.append(float(a.get("_score_editorial", 0.0)))
+            if a.get("_blindspot"):
+                bs_count += 1
+        bucket_str = ", ".join(f"{k}={v}" for k, v in sorted(buckets.items()))
+        score_avg = sum(scores) / len(scores)
+        print(
+            f"  📊 Diagnóstico editorial (perfil={perfil_efectivo}): {bucket_str} | "
+            f"score_medio={score_avg:.1f}, score_min={min(scores):.1f}, "
+            f"score_max={max(scores):.1f}, blindspots={bs_count}",
+            file=sys.stderr,
+        )
+
     filtered_count = raw_count - len(articles)
 
     # Blindspot detection: temas cubiertos por alternativas pero no por mainstream
@@ -1006,7 +1394,65 @@ def main():
         _do_dry_run(articles, raw_count)
         return
 
-    if args.review and not args.ids:
+    # Deduplicar antes de HITL para que la lista aprobada coincida con el
+    # paquete que luego se renderiza.
+    if articles and not args.no_dedup:
+        try:
+            from informativo_raw.dedup_engine import cluster_articles, merge_cluster
+            antes = len(articles)
+            articles = [merge_cluster(c) for c in cluster_articles(articles)]
+            despues = len(articles)
+            if antes != despues:
+                print(
+                    f"  🔗 Dedup previo a HITL: {antes} → {despues} artículos",
+                    file=sys.stderr,
+                )
+        except Exception as e:
+            print(f"  ⚠ Dedup falló: {e} (continuando sin agrupar)", file=sys.stderr)
+
+    if args.create_run and articles:
+        run = hitl.create_run([a["id"] for a in articles])
+        print(f"  🛑 HITL run creado (status=review): {run['run_id']}", file=sys.stderr)
+        hitl_context = {
+            "run_id": run["run_id"],
+            "candidate_hash": run["candidate_hash"],
+            "status": run["status"],
+        }
+    elif args.resume_run and args.approve_ids:
+        run = hitl.get_run(args.resume_run)
+        approved_list = [int(x.strip()) for x in args.approve_ids.split(",") if x.strip()]
+        approved_set = set(approved_list)
+        if not approved_set:
+            print("❌ --approve-ids no contiene IDs válidos.", file=sys.stderr)
+            sys.exit(1)
+        for cid in run["candidate_ids"]:
+            decision = "include" if int(cid) in approved_set else "omit"
+            hitl.record_decision(run["run_id"], int(cid), decision, actor="human_chat")
+        for aid in approved_list:
+            if aid not in run["candidate_ids"]:
+                hitl.record_decision(run["run_id"], int(aid), "include", actor="human_chat")
+        run = hitl.approve(run["run_id"], actor="human_chat")
+        hitl_context = {
+            "run_id": run["run_id"],
+            "approval_hash": run["approval_hash"],
+            "status": run["status"],
+        }
+        print(
+            f"  ✅ HITL run aprobado ({len(approved_list)} artículos): {run['run_id']}",
+            file=sys.stderr,
+        )
+        selected_map = {int(article["id"]): article for article in articles}
+        # Si un artículo aprobado era parte de un cluster deduplicado o extra, buscarlo
+        missing_ids = [aid for aid in approved_list if aid not in selected_map]
+        if missing_ids:
+            for extra_art in fetch_articles_by_ids(missing_ids):
+                extra_art["title"] = _normalizar_titulo(extra_art.get("title") or "")
+                extra_art["preview"] = _limpiar_preview(_normalizar_texto(extra_art.get("preview") or ""))
+                selected_map[int(extra_art["id"])] = extra_art
+        articles = [selected_map[aid] for aid in approved_list if aid in selected_map]
+        raw_count = len(articles)
+        filtered_count = 0
+    elif args.review and not args.ids:
         if args.resume_run:
             run = hitl.get_run(args.resume_run)
         else:
@@ -1033,7 +1479,17 @@ def main():
                 file=sys.stderr,
             )
             sys.exit(2)
-        articles = fetch_articles_by_ids(selected_ids)
+        selected_map = {int(article["id"]): article for article in articles}
+        articles = [
+            selected_map[article_id]
+            for article_id in selected_ids
+            if article_id in selected_map
+        ]
+        if len(articles) != len(selected_ids):
+            articles = fetch_articles_by_ids(selected_ids)
+        for article in articles:
+            article["title"] = _normalizar_titulo(article.get("title") or "")
+            article["preview"] = _normalizar_texto(article.get("preview") or "")
         raw_count = len(articles)
         filtered_count = 0
 
@@ -1049,23 +1505,6 @@ def main():
             "published_at": "",
             "_note": True,
         })
-
-    # ── Deduplicación: agrupar artículos del mismo tema ──────────────────
-    if articles and not args.no_dedup:
-        try:
-            from informativo_raw.dedup_engine import cluster_articles, merge_cluster
-            antes = len(articles)
-            clusters = cluster_articles(articles)
-            articles = [merge_cluster(c) for c in clusters]
-            despues = len(articles)
-            ahorro = antes - despues
-            if ahorro > 0:
-                # Recalcular filtered_count para reflejar artículos fusionados
-                fusionados = sum(1 for a in articles if a.get("_merged"))
-                print(f"  🔗 Dedup: {antes} → {despues} artículos "
-                      f"({fusionados} fusionados, {ahorro} menos)", file=sys.stderr)
-        except Exception as e:
-            print(f"  ⚠ Dedup falló: {e} (continuando sin agrupar)", file=sys.stderr)
 
     # Parsear section-override
     section_override: dict[str, str] | None = None
@@ -1084,7 +1523,8 @@ def main():
     if args.json:
         output_json(sections, articles, raw_count, filtered_count, date_str,
                     section_mode=args.section_names, blindspots=blindspots,
-                    alt_first=args.alt_first, hitl=hitl_context)
+                    alt_first=args.alt_first, hitl=hitl_context,
+                    selection_profile=perfil_efectivo)
     else:
         if not articles:
             print("No se encontraron artículos válidos.")

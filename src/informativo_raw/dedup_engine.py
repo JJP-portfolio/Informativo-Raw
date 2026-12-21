@@ -217,6 +217,13 @@ def _extraer_terminos_completos(articulo: dict) -> set[str]:
         "serie", "tipo", "sector", "área", "zona",
         "viernes", "sábado", "domingo", "lunes",
         "martes", "miércoles", "jueves",
+        # Meses y términos periodísticos demasiado genéricos para clustering
+        "enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "setiembre", "octubre", "noviembre", "diciembre",
+        "medida", "medidas", "modalidad", "cuestionaron", "cuestionó",
+        "denunciaron", "denunció", "exigieron", "reclamaron",
+        "decisión", "situación", "comunicado", "semana", "pasado", "próximo", "actual",
+        "personas", "persona",
         # Geográficos/políticos genéricos
         "unidos", "estados", "donald",
     }
@@ -265,6 +272,14 @@ def similitud_articulos(a: dict, b: dict) -> tuple[bool, float]:
     
     # Decisión híbrida
     if n_compartidos >= 3:
+        # Si no hay entidades compartidas, exigir coincidencia en títulos o
+        # mayor densidad léxica para evitar unir temas distintos por vocabulario genérico del cuerpo.
+        if n_ent == 0 and n_compartidos < 5:
+            tit_a = set(_extraer_terminos_clave((a.get("title") or "").strip()))
+            tit_b = set(_extraer_terminos_clave((b.get("title") or "").strip()))
+            n_tit, _ = _mismos_terminos(tit_a, tit_b)
+            if n_tit == 0 and not (compartidos & (tit_a | tit_b)):
+                return False, 0.0
         confianza = min(0.5 + n_compartidos * 0.15, 1.0)
         return True, confianza
     

@@ -10,7 +10,6 @@ Salida: JSON con {id: preview_enriquecido}
 
 import sys
 import json
-import os
 import sqlite3
 import logging
 from informativo_raw.config import DB_PATH
@@ -25,10 +24,11 @@ DEFAULT_TIMEOUT = 10
 
 
 def enrich_articles(article_ids: list[int], timeout: int = DEFAULT_TIMEOUT,
-                    persist: bool = True) -> dict:
+                    persist: bool = True, force_incomplete: bool = False) -> dict:
     """Enriquece previews para artículos dados. Retorna {id: preview}.
     
     Si persist=True (default), guarda el preview en la BD para uso futuro.
+    Si force_incomplete=True, reintenta también previews < 100 chars o sin oración completa.
     """
     result = {}
     
@@ -46,8 +46,19 @@ def enrich_articles(article_ids: list[int], timeout: int = DEFAULT_TIMEOUT,
                 result[aid] = ""
                 continue
             
-            # Si ya tiene preview, usar ese (no necesita persistir)
-            if row["preview"] and len(row["preview"].strip()) > 0:
+            existing = (row["preview"] or "").strip()
+            likely_truncated = (
+                len(existing) >= 490
+                and not existing.endswith((".", "!", "?", "…"))
+            ) or (
+                force_incomplete
+                and (
+                    len(existing) < 100
+                    or not any(p in existing for p in (".", "!", "?", "…"))
+                )
+            )
+            # Reintentar previews vacíos o al límite de captura (y cortos/sin oración si force_incomplete).
+            if existing and not likely_truncated:
                 result[aid] = row["preview"]
                 continue
             

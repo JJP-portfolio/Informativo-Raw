@@ -160,6 +160,10 @@ def test_deporte_colapinto():
 def test_no_deporte_extranjero():
     a = _art(title="Real Madrid ganó la Champions League")
     assert not es_deporte_importante(a)
+    a2 = _art(title="Alcaraz venció a Zverev y jugará la final contra Sinner en Turín")
+    assert not es_deporte_importante(a2)
+    a3 = _art(title="España derrotó a Francia en las semifinales de la Liga de Naciones")
+    assert not es_deporte_importante(a3)
 
 # Nombres ambiguos: barrios/calles que son también clubes
 # (Temperley, Sarmiento, Chacarita, Banfield, etc.)
@@ -330,6 +334,21 @@ def test_propaganda_conspiracion():
     a = _art(title="Lo que no te cuentan los medios sobre el acuerdo")
     tecnicas = es_propaganda(a)
     assert "conspiracion" in tecnicas
+
+def test_propaganda_exageracion():
+    a = _art(title="Sin precedentes: el peor ajuste de la historia")
+    tecnicas = es_propaganda(a)
+    assert "exageracion" in tecnicas
+
+def test_propaganda_sin_falsos_positivos_ddhh_y_cooperativas():
+    assert es_propaganda(_art(
+        title="Trabajadores recuperaron la histórica fábrica rosarina tras un fallo histórico",
+        preview="La cooperativa sostuvo los puestos de trabajo en la planta.",
+    )) == []
+    assert es_propaganda(_art(
+        title="Reclaman justicia por los desaparecidos durante la dictadura",
+        preview="Organismos de derechos humanos pidieron avanzar en la causa por delitos de la dictadura cívico-militar.",
+    )) == []
 
 def test_no_propaganda():
     a = _art(title="El índice de inflación de mayo fue del 3,2%")
@@ -666,6 +685,13 @@ class TestYamlKeywords:
         kws = cargar_keywords()
         assert isinstance(kws, dict)
 
+    def test_yaml_keywords_activas_en_filtros(self):
+        """Keywords de filter_keywords.yaml participan en es_farandula y es_publinota."""
+        recargar_keywords()
+        assert es_farandula(_art(title="Lizy Tagliani habló sobre su nuevo programa"))
+        assert es_publinota(_art(title="Mercedes Benz presentó su nuevo modelo eléctrico"))
+
+
 
 # ── Tests para penalizar_por_feedback (T3) ─────────────────────────────────
 
@@ -676,6 +702,305 @@ class TestPenalizarFeedback:
         # No debe lanzar excepción
         penalizar_por_feedback(url="https://no-existe.com/articulo")
         # OK si llegó acá
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Regresión editorial: autoayuda, guía compra SEO, policial doméstico, interna
+# ══════════════════════════════════════════════════════════════════════════════
+
+class TestNuevosFiltrosEditorial:
+    def test_autoayuda_leak_193722_baenegocios(self):
+        from informativo_raw.filter_engine import es_autoayuda
+        art = _art(
+            title="Personas que niegan sus problemas",
+            preview=(
+                "¿Cómo ayudar al que no quiere recibir ayuda? Son muchas las personas que niegan "
+                "su problema. Enfermedades, trastornos mentales, adicciones o situaciones de "
+                "dependencia emocional."
+            ),
+            source="BAENEGOCIOS",
+            url="https://www.baenegocios.com/columnistas/personas-que-niegan-sus-problemas/",
+        )
+        assert es_autoayuda(art)
+
+    def test_autoayuda_variantes_y_falsos_positivos(self):
+        from informativo_raw.filter_engine import es_autoayuda
+        assert es_autoayuda(_art(title="Cómo mejorar la autoestima en 5 pasos"))
+        assert es_autoayuda(_art(title="Qué significa dormir mal según la psicología"))
+        assert es_autoayuda(_art(title="Personas que no pueden decir que no en sus vínculos"))
+        assert es_autoayuda(_art(title="Cinco malos hábitos que debés evitar para cuidar tu salud"))
+        assert es_autoayuda(_art(title="Guía de desarrollo personal y apego emocional"))
+
+        # No usar \bautoestima\b suelto
+        assert not es_autoayuda(_art(
+            title="Un estudio analizó la autoestima escolar en estudiantes secundarios",
+            preview="El relevamiento midió resultados educativos en diez distritos.",
+        ))
+        # Excepción de interés público
+        assert not es_autoayuda(_art(
+            title="Salud pública: fortalecen la atención por dependencia emocional en hospitales",
+            preview="El presupuesto provincial ampliará equipos en el marco de la ley de salud mental.",
+        ))
+        assert not es_autoayuda(_art(
+            title="SEDRONAR advirtió por consumos problemáticos sin política pública",
+            preview="Señalan cómo ayudar al que no quiere asistir sin dispositivos estatales.",
+        ))
+        # Frase económica con 'personas que no pueden pagar'
+        assert not es_autoayuda(_art(
+            title="El tarifazo golpea a personas que no pueden pagar la luz",
+            preview="Vecinos presentaron un amparo colectivo en el juzgado federal.",
+        ))
+        # Columna económica válida de BAENEGOCIOS
+        assert not es_autoayuda(_art(
+            title="La industria manufacturera cayó 3,2% interanual en noviembre",
+            preview="El informe sectorial registró contracción en el empleo formal y exportaciones.",
+            source="BAENEGOCIOS",
+        ))
+
+    def test_guia_compra_seo_leak_193091_zonanorte(self):
+        from informativo_raw.filter_engine import es_guia_compra_seo
+        art = _art(
+            title="Televisor o pantalla de computadora ¿cuál conviene para el cuarto de los chicos?",
+            preview=(
+                "Elegir una pantalla para el dormitorio de los chicos implica considerar mucho más "
+                "que el tamaño o el precio del equipo. Un televisor y un monitor responden a "
+                "necesidades diferentes."
+            ),
+            source="ZONANORTE",
+        )
+        assert es_guia_compra_seo(art)
+        assert es_guia_compra_seo(_art(
+            title="Regalar un celular en Navidad: qué tener en cuenta antes de elegir el equipo ideal",
+            source="VIVIELOESTE",
+        ))
+        assert es_guia_compra_seo(_art(
+            title="Guía de compra: cómo elegir la mejor notebook para trabajar desde casa",
+        ))
+        assert not es_guia_compra_seo(_art(
+            title="Los precios de televisores y celulares subieron 12% tras la devaluación",
+            preview="El consumo masivo registró una fuerte caída durante el último trimestre.",
+        ))
+
+    def test_policial_domestico_leak_193719_y_excepcion_institucional(self):
+        from informativo_raw.filter_engine import es_policial_domestico
+        leak = _art(
+            title="Tensión en pleno centro de Quilmes: un hombre se encerró con un arma en un departamento del piso 14",
+            preview=(
+                "Un importante operativo policial se desplegó en un edificio de Quilmes Centro, "
+                "luego de que un hombre se encerrara en una habitación de su departamento mientras "
+                "tenía un arma de fuego."
+            ),
+            source="CRONICA",
+        )
+        assert es_policial_domestico(leak)
+        assert es_policial_domestico(_art(title="Se atrincheró en su casa tras una discusión familiar"))
+        assert es_policial_domestico(_art(title="Motochorros asaltaron una despensa: quedó registrado en video"))
+        assert es_policial_domestico(_art(title="Ladrones asaltaron un supermercado chino y hay dos detenidos"))
+
+        # Excepciones institucionales y sociales
+        assert not es_policial_domestico(_art(
+            title="Violencia institucional: denuncian gatillo fácil tras operativo policial en una vivienda",
+            preview="Organizaciones de derechos humanos acompañan el reclamo de justicia.",
+        ))
+        assert not es_policial_domestico(_art(
+            title="Femicidio en Quilmes: operativo policial en un departamento y marcha por justicia",
+            preview="La familia convocó a una protesta frente a los tribunales.",
+        ))
+        assert not es_policial_domestico(_art(
+            title="Motín y denuncia de torturas en una comisaría tras detenciones arbitrarias",
+            preview="Interviene un organismo de DD.HH. en la causa federal.",
+        ))
+        assert not es_policial_domestico(_art(
+            title="Desbaratan taller clandestino vinculado a trata de personas en operativo policial en un edificio",
+            preview="La causa federal investiga además lavado de dinero.",
+        ))
+
+    def test_interna_partidaria_vacia_sin_falso_positivo_produccion_interna(self):
+        from informativo_raw.filter_engine import es_interna_partidaria_vacia
+        assert es_interna_partidaria_vacia(_art(title="El dirigente abrió la puerta a una nueva candidatura"))
+        assert es_interna_partidaria_vacia(_art(title="Estalló la interna en el PJ por el armado de listas"))
+        assert es_interna_partidaria_vacia(_art(title="Rumores de gabinete y pase de factura tras los cruces en redes"))
+        assert es_interna_partidaria_vacia(_art(title="El legislador le respondió en X con dureza"))
+        # Caso real 184991: "producción interna en tres sectores"
+        assert not es_interna_partidaria_vacia(_art(
+            title="Expansión de sectores clave contribuyen a soberanía de Etiopía",
+            preview="Etiopía impulsa la expansión de la producción interna en tres sectores vitales.",
+            source="PRENSALATINA",
+        ))
+
+    def test_yaml_incluye_nuevas_categorias(self):
+        kws = recargar_keywords()
+        assert "autoayuda" in kws
+        assert "guia_compra_seo" in kws
+        assert "policial_domestico" in kws
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# detectar_blindspots con DB temporal (formato fecha YYYY-MM-DD HH:MM:SS e id)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_detectar_blindspots_formato_fecha_y_id(tmp_path, monkeypatch):
+    import sqlite3
+    from datetime import datetime, timedelta
+    import informativo_raw.filter_engine as fe
+
+    db_file = tmp_path / "test_bs.db"
+    ahora = datetime.now()
+    reciente = (ahora - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+    vieja = (ahora - timedelta(hours=120)).strftime("%Y-%m-%d %H:%M:%S")
+
+    with sqlite3.connect(db_file) as conn:
+        conn.execute("""
+            CREATE TABLE articles (
+                id INTEGER PRIMARY KEY,
+                source TEXT,
+                title TEXT,
+                preview TEXT,
+                url TEXT,
+                scraped_at TEXT
+            )
+        """)
+        conn.execute(
+            "INSERT INTO articles VALUES (1, 'ANRED', 'Asamblea de trabajadores en fábrica recuperada Quilmes', 'Texto.', 'https://anred.org/1', ?)",
+            (reciente,),
+        )
+        conn.execute(
+            "INSERT INTO articles VALUES (2, 'CLARIN', 'Conflicto de minería en Jáchal moviliza comunidades', 'Texto.', 'https://clarin.com/2', ?)",
+            (reciente,),
+        )
+        conn.execute(
+            "INSERT INTO articles VALUES (3, 'PAGINA12', 'Asamblea de trabajadores en fábrica recuperada Quilmes', 'Texto.', 'https://p12.com/3', ?)",
+            (vieja,),
+        )
+
+    monkeypatch.setattr(fe, "DB_PATH", str(db_file))
+    assert "PROGRESSIVEINTL" in fe.BLINDSPOT_ALTERNATIVAS
+    for zo in fe.TIER_ZO:
+        assert zo not in fe.BLINDSPOT_ALTERNATIVAS
+
+    arts = [
+        {"id": 10, "source": "ANRED", "title": "Asamblea de trabajadores en fábrica recuperada Quilmes"},
+        {"id": 11, "source": "PROGRESSIVEINTL", "title": "Conflicto de minería en Jáchal moviliza comunidades"},
+    ]
+    res = fe.detectar_blindspots(arts, horas=48)
+    ids = [r["id"] for r in res]
+    assert 10 in ids  # el de CLARIN no coincide y el de P12 es viejo (120h > 48h)
+    assert 11 not in ids  # CLARIN sí cubrió dentro de 48h
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# score_noticiabilidad_comunitaria
+# ══════════════════════════════════════════════════════════════════════════════
+
+class TestScoreNoticiabilidadComunitaria:
+    def test_cooperativa_concisa_vence_mainstream_largo(self):
+        from informativo_raw.filter_engine import score_noticiabilidad_comunitaria
+        coop = _art(
+            title="Cooperativa textil recuperó 120 puestos de trabajo en Berazategui",
+            preview=(
+                'La asamblea de trabajadores sostuvo: "No vamos a cerrar la planta". '
+                "El proyecto productivo sostiene ingresos para 120 familias."
+            ),
+            source="ANSOL",
+        )
+        mainstream_largo = _art(
+            title="Interna en el oficialismo por los rumores de gabinete",
+            preview=("El espacio político atraviesa días intensos de negociaciones y llamados telefónicos. " * 12).strip(),
+            source="CLARIN",
+        )
+        bd_coop = score_noticiabilidad_comunitaria(coop, return_breakdown=True)
+        bd_main = score_noticiabilidad_comunitaria(mainstream_largo, return_breakdown=True)
+        assert bd_coop["score"] > bd_main["score"] + 30
+        assert bd_coop["base_fuente"] == 16.0
+        assert bd_coop["procesos"] > 0
+        assert bd_coop["protagonismo"] > 0
+        assert bd_main["calidad"] <= 14.0
+        assert bd_main["penalizaciones"] <= -12.0
+
+    def test_caps_duros_y_blindspot(self):
+        from informativo_raw.filter_engine import score_noticiabilidad_comunitaria
+        art = {
+            "id": 77,
+            "source": "ANRED, LAVACA",
+            "title": (
+                "Cooperativa de trabajadores exige agua segura, derechos humanos, "
+                "hospital público y vivienda digna en asamblea de vecinos mapuche"
+            ),
+            "preview": (
+                'El sindicato junto a 500 familias denunció: "Exigimos presupuesto para la escuela pública". '
+                "La movilización contra el tarifazo y los despidos sumó organizaciones barriales."
+            ),
+        }
+        bd = score_noticiabilidad_comunitaria(art, blindspot_ids={77}, return_breakdown=True)
+        assert bd["base_fuente"] == 16.0
+        assert bd["procesos"] == 32.0
+        assert bd["protagonismo"] == 20.0
+        assert bd["blindspot"] == 18.0
+        assert bd["is_blindspot"] is True
+        assert 0.0 <= bd["score"] <= 100.0
+
+    def test_penalizacion_anula_blindspot_y_protege_con_procesos(self):
+        from informativo_raw.filter_engine import score_noticiabilidad_comunitaria
+        policial = {
+            "id": 99,
+            "source": "ANRED",
+            "title": "Un hombre se encerró con un arma en un departamento",
+            "preview": "Un importante operativo policial se desplegó en un edificio de Quilmes Centro durante varias horas.",
+        }
+        bd_pol = score_noticiabilidad_comunitaria(policial, is_blindspot=True, return_breakdown=True)
+        assert bd_pol["penalizaciones"] <= -25.0
+        assert bd_pol["blindspot"] == 0.0
+        assert bd_pol["is_blindspot"] is False
+
+        auto = {
+            "id": 100,
+            "source": "BAENEGOCIOS",
+            "title": "Personas que niegan sus problemas",
+            "preview": "¿Cómo ayudar al que no quiere recibir ayuda? Situaciones de dependencia emocional.",
+        }
+        assert score_noticiabilidad_comunitaria(auto, return_breakdown=True)["penalizaciones"] <= -25.0
+
+        guia = {
+            "id": 101,
+            "source": "ZONANORTE",
+            "title": "Televisor o pantalla de computadora ¿cuál conviene para el cuarto de los chicos?",
+            "preview": "Elegir el equipo ideal implica mirar el tamaño y las conexiones disponibles para estudiar.",
+        }
+        assert score_noticiabilidad_comunitaria(guia, return_breakdown=True)["penalizaciones"] <= -25.0
+
+        # Lifestyle NO penaliza si hay proceso social / protagonismo
+        comedor_receta = {
+            "id": 102,
+            "source": "UNMEDIO",
+            "title": "Receta solidaria en el comedor comunitario con vecinos del barrio",
+            "preview": "Trabajadores y familias prepararon 300 porciones en la olla popular del distrito.",
+        }
+        bd_com = score_noticiabilidad_comunitaria(comedor_receta, return_breakdown=True)
+        assert "lifestyle" not in bd_com["penalizaciones_detalle"]
+
+
+def test_ssot_subconjuntos_tiers_exportados_e_infobae_base_cero():
+    import informativo_raw.source_policy as sp
+    import informativo_raw.filter_engine as fe
+    import informativo_raw.pasquin_selection as ps
+    from informativo_raw.filter_engine import _base_fuente_score
+
+    for nombre in (
+        "SUR_GLOBAL_SOURCES",
+        "COMUNITARIAS_AR",
+        "ZO_STRICT",
+        "ZO_OTHER",
+        "MAINSTREAM_CONTRASTE",
+        "CABLES_REF_ES",
+        "CABLES_REF_EN",
+    ):
+        assert getattr(fe, nombre) is getattr(sp, nombre)
+        assert getattr(ps, nombre) is getattr(sp, nombre)
+
+    assert _base_fuente_score("INFOBAE") == 0.0
+    assert _base_fuente_score("CLARIN") == 2.0
+    assert _base_fuente_score("ANRED") == 16.0
+    assert _base_fuente_score("NODAL") == 14.0
 
 
 if __name__ == "__main__":

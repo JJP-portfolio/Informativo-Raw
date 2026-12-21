@@ -15,7 +15,7 @@ farandula:
     - bailando
     - separación
     - divorcio
-    - escándalo
+    - "escándalo mediático"
     - chimento
     - cotillón
     - famoso
@@ -34,7 +34,7 @@ farandula:
 lifestyle:
   keywords:
     - receta
-    - cocina
+    - "receta de cocina"
     - decoración
     - decoracion
     - bienestar
@@ -44,11 +44,11 @@ lifestyle:
     - "10 tips"
     - "5 consejos"
     - "3 claves"
-    - organizadores
+    - "organizadores del hogar"
     - "plan de ahorro"
     - "ahorro para"
   patterns:
-    - "\\bcuidados\\b"
+    - "\\bcuidados\\s+de\\s+la\\s+piel\\b"
     - "\\bbeauty\\b"
     - "\\bmoda\\b"
 
@@ -59,14 +59,13 @@ publinota:
     - "lanzó al mercado"
     - "empresa líder"
     - "solución innovadora"
-    - "grupo techint"
     - "mercedes benz"
     - "lanzamiento oficial"
-    - "nueva sede"
   patterns:
     - "\\bpatrocinado\\b"
     - "\\bsponsored\\b"
     - "\\bcontenido pago\\b"
+    - "\\bdesembarca\\s+en\\s+(?:la\\s+)?argentina\\s+con\\s+\\w+\\s+aperturas\\b"
 
 soft_news:
   keywords:
@@ -80,7 +79,6 @@ soft_news:
     - emocionó
     - conmueve
     - "se volvió viral"
-    - viral
     - "acto escolar"
     - "fin de curso"
     - egresados
@@ -145,3 +143,40 @@ ia_generic:
     - "es fundamental"
     - "es crucial"
     - "es relevante"
+
+autoayuda:
+  keywords:
+    - "dependencia emocional"
+    - "apego emocional"
+    - "autoayuda"
+    - "desarrollo personal"
+    - "crecimiento personal"
+    - "según la psicología"
+    - "la psicología revela"
+  patterns:
+    - "\\bpersonas\\s+que\\s+(?:niegan|tienen\\s+miedo|evitan|suelen|siempre|se\\s+sienten)\\b"
+    - "\\bpersonas\\s+que\\s+no\\s+pueden(?!\\s+(?:pagar|acceder|costear|trabajar|estudiar|comprar|jubilarse|circular|ingresar|volver|votar|comer|alquilar|atenderse|retirar|cobrar|cargar|viajar|afrontar|cubrir|sostener)\\b)"
+    - "\\bc[óo]mo\\s+ayudar\\s+al\\s+que\\s+no\\s+quiere\\b"
+    - "\\b(?:mejorar|fortalecer|subir|trabajar|tu|baja)\\s+(?:la\\s+)?autoestima\\b"
+    - "\\bqu[ée]\\s+significa\\b[^.\\n]{0,60}\\bpsicolog[íi]a\\b"
+    - "\\bmalos\\s+h[áa]bitos\\b[^.\\n]{0,60}\\b(?:evitar|cambiar|salud|urgencia)\\b"
+
+guia_compra_seo:
+  keywords:
+    - "guía de compra"
+    - "guia de compra"
+  patterns:
+    - "\\bqu[ée]\\s+tener\\s+en\\s+cuenta\\s+antes\\s+de\\s+(?:elegir|comprar|regalar)\\b"
+    - "\\bcu[áa]l\\s+conviene\\b[^.\\n]{0,60}\\b(?:cuarto|hogar|casa|oficina|comprar|elegir|chicos|pc|tv|televisor|pantalla|monitor|celular|notebook|aire|heladera|lavarropas)\\b"
+    - "\\b(?:televisor|tv)\\s+o\\s+(?:pantalla|monitor)\\b"
+    - "\\belegir\\s+(?:el|la)\\s+(?:equipo|celular|televisor|monitor|modelo|regalo|dispositivo)\\s+ideal\\b"
+    - "\\bc[óo]mo\\s+elegir\\s+(?:el|la|un|una)\\s+(?:mejor\\s+)?(?:celular|tv|televisor|monitor|notebook|computadora|aire\\s+acondicionado|colch[óo]n|heladera|lavarropas)\\b"
+
+policial_domestico:
+  patterns:
+    - "\\bse\\s+encerr[óo]\\s+(?:con\\s+(?:un\\s+)?arma|en\\s+(?:su|un|una)\\s+(?:casa|departamento|habitaci[óo]n|vivienda))\\b"
+    - "\\bse\\s+encerrara\\s+en\\s+(?:una?\\s+)?(?:casa|departamento|habitaci[óo]n|vivienda)\\b"
+    - "\\bse\\s+atrincher[óo]\\b"
+    - "\\boperativo\\s+policial\\b[^.\\n]{0,80}\\b(?:departamento|vivienda|casa|edificio|habitaci[óo]n)\\b"
+    - "\\bmotochorros?\\b[^.\\n]{0,60}\\b(?:robo|rob[óo]|asalt[óo]|despensa|kiosco|video)\\b"
+    - "\\b(?:rob[óo]|asalt[óo]|asaltaron)\\b[^.\\n]{0,60}\\b(?:despensa|kiosco|supermercado\\s+chino|comercio|farmacia|estaci[óo]n\\s+de\\s+servicio)\\b"
