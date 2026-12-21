@@ -20,7 +20,7 @@ import urllib.request
 API_BASE_V1 = "https://api.fxtwitter.com"
 API_BASE_V2 = "https://api.fxtwitter.com/2"
 REQUEST_DELAY = 1.0  # 1s entre requests para evitar rate-limiting de fxtwitter
-USER_AGENT = "fxtwitter.py/1.0 (noticias-raw)"
+USER_AGENT = "fxtwitter.py/1.0 (informativo-raw)"
 MAX_RETRIES = 3
 CACHE_TTL = 300  # 5 minutos
 

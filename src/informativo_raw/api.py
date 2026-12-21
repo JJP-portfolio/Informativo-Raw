@@ -1,5 +1,5 @@
 """
-API REST para noticias-raw con FastAPI + uvicorn.
+API REST para informativo-raw con FastAPI + uvicorn.
 
 Endpoints:
   GET /api/v1/health         → Health check
@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Query
 from informativo_raw.config import DB_PATH
 from informativo_raw.storage.sqlite_store import SqliteStore
 
-app = FastAPI(title="noticias-raw API", version="1.0.0")
+app = FastAPI(title="informativo-raw API", version="1.0.0")
 store = SqliteStore(DB_PATH)
 
 
@@ -25,7 +25,7 @@ store = SqliteStore(DB_PATH)
 def health():
     return {
         "status": "ok",
-        "service": "noticias-raw",
+        "service": "noticias-raw",  # Compatibilidad con el contrato actual de healthcheck
         "version": "1.0.0",
     }
 
@@ -102,9 +102,9 @@ def run_server(host="0.0.0.0", port=8080):
 
     Uso:
         python3 -c "from informativo_raw.api import run_server; run_server()"
-        python3 -m api
+        python3 -m informativo_raw.api
     """
-    print(f"API noticias-raw corriendo en http://{host}:{port}")
+    print(f"API informativo-raw corriendo en http://{host}:{port}")
     print(f"Docs: http://{host}:{port}/docs")
     uvicorn.run(app, host=host, port=port)
 

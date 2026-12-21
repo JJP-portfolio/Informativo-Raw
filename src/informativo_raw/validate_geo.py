@@ -1,5 +1,5 @@
 """
-Geographic entity validation for noticias-raw.
+Geographic entity validation for informativo-raw.
 
 Verifica que las entidades geograficas extraidas de articulos
 existan en el vocabulario controlado de Argentina (provincias,
@@ -10,7 +10,6 @@ Previene alucinaciones geograficas: si un articulo menciona
 el gazetteer conocido.
 """
 
-import re
 from typing import Optional
 
 # ── Vocabulario controlado ───────────────────────────────────────────

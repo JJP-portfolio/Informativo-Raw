@@ -43,10 +43,18 @@ class ScraperFalla(BaseSource):
 
 @pytest.fixture(autouse=True)
 def cleanup():
-    """Limpia el estado global entre tests."""
+    """Aísla el estado global por test y restaura el registro real al terminar."""
+    prev_backoff = dict(_backoff_state)
+    prev_registry = dict(_source_registry)
     _backoff_state.clear()
     _source_registry.clear()
-    yield
+    try:
+        yield
+    finally:
+        _backoff_state.clear()
+        _backoff_state.update(prev_backoff)
+        _source_registry.clear()
+        _source_registry.update(prev_registry)
 
 
 @pytest.fixture
@@ -56,7 +64,7 @@ def fake_time(monkeypatch):
     Devuelve una lista mutable [t] para poder avanzar el reloj.
     """
     t = [1000.0]
-    monkeypatch.setattr("sources.base.time.time", lambda: t[0])
+    monkeypatch.setattr("informativo_raw.sources.base.time.time", lambda: t[0])
     return t
 
 

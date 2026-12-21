@@ -13,11 +13,9 @@ Configuración vía environ:
                       (ej: https://midominio.com/webhook)
 """
 
-import asyncio
 import json
 import logging
 import os
-import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response

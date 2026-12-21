@@ -15,7 +15,6 @@ import argparse
 import json
 import os
 import sqlite3
-import sys
 from datetime import datetime, timedelta
 from informativo_raw.config import DB_PATH
 

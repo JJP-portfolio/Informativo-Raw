@@ -22,7 +22,6 @@ SECCIONES = Literal[
     "ZONA OESTE",
     "DEPORTES",
     "VERIFICACION",
-    "CLIMA",
     "GENERAL",
 ]
 
@@ -55,7 +54,7 @@ class ArticuloPasquin(BaseModel):
     id: int = Field(..., ge=0, description="ID del articulo en la BD")
     titulo: str = Field(..., min_length=5, max_length=200,
                         description="Titulo de la noticia")
-    preview: Optional[str] = Field(None, max_length=500,
+    preview: Optional[str] = Field(None, max_length=1100,
                                    description="Preview o cuerpo breve")
     fuente: str = Field(..., min_length=2, max_length=20,
                         description="Codigo de la fuente (CLARIN, NA, etc.)")
@@ -92,7 +91,7 @@ class PasquinOutput(BaseModel):
                                              description="Lista de articulos")
     cadena_informativa: Optional[str] = Field(None, max_length=500,
                                               description="Texto de cierre Cadena Informativa")
-    fuente_sistema: str = Field(default="noticias-raw")
+    fuente_sistema: str = Field(default="informativo-raw")
     
     @field_validator('fecha')
     @classmethod

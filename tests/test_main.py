@@ -7,6 +7,15 @@ from unittest.mock import patch, MagicMock, call
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _isolate_main_runtime_files(tmp_path, monkeypatch):
+    """Evita que pytest sobrescriba archivos reales en runtime/."""
+    import informativo_raw.main as main
+    monkeypatch.setattr(main, "RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(main, "_POOLING_COUNTER_PATH", str(tmp_path / ".scrape_counter.json"))
+    monkeypatch.setattr(main, "_SOURCE_HEALTH_PATH", str(tmp_path / "source_health.json"))
+
+
 class TestDebeScrapear:
     """Tests para _debe_scrapear() que implementa source pooling."""
 

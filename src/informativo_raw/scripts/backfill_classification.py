@@ -2,12 +2,11 @@
 """One-off: clasifica todos los artículos con classification = '{}'.
 
 Uso:
-    cd ~/noticias-raw
+    cd ~/informativo-raw
     source .venv/bin/activate
     python3 scripts/backfill_classification.py
 """
 
-import json
 import logging
 import sys
 import time

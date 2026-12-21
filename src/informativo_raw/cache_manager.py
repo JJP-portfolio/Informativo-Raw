@@ -1,5 +1,5 @@
 """
-Cache Manager for noticias-raw.
+Cache Manager para informativo-raw.
 
 Extiende el confidence_cache.json para cubrir:
 - Resultados de clasificacion (geo + topic) por article ID

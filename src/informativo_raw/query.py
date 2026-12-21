@@ -15,8 +15,6 @@ Usage:
 """
 import argparse
 import json
-import re
-import sys
 from informativo_raw.config import DB_PATH, SOURCES
 from informativo_raw.storage.sqlite_store import SqliteStore
 from informativo_raw.filter_engine import NON_ARGENTINE_SOURCES
