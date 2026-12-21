@@ -40,10 +40,12 @@ whatsapp_output.txt
 cierre.txt
 borrador.txt
 
-# Sensible
-publisher/comprobantes/
-publisher/noticias.db
-publisher/docs/archivo/
+# Sensible y estado local
+.linkedin_auth/
+.opencode/
+comprobantes/
+docs/archivo/
+**/docs/archivo/
 whatsapp/
 
 # Media descargada
