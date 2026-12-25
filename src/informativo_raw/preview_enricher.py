@@ -32,6 +32,7 @@ def enrich_articles(article_ids: list[int], timeout: int = DEFAULT_TIMEOUT,
     """
     result = {}
     
+    conn = None
     try:
         conn = sqlite3.connect(DB_PATH)
         conn.row_factory = sqlite3.Row
@@ -75,11 +76,12 @@ def enrich_articles(article_ids: list[int], timeout: int = DEFAULT_TIMEOUT,
                     conn.commit()
                 except sqlite3.Error as e:
                     logger.warning(f"No se pudo persistir preview para {aid}: {e}")
-        
-        conn.close()
     except sqlite3.Error as e:
         logger.error(f"Error de BD: {e}")
         return {aid: "" for aid in article_ids}
+    finally:
+        if conn is not None:
+            conn.close()
     
     return result
 

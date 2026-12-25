@@ -1,5 +1,6 @@
 import re
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta
 
 from informativo_raw.config import DB_PATH
@@ -690,7 +691,7 @@ def tiene_cobertura_suficiente(articulo: dict, min_medios: int = 4, horas: int =
     condiciones = " OR ".join("title LIKE ?" for _ in terminos)
 
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with closing(sqlite3.connect(DB_PATH)) as conn:
             cur = conn.execute(f"""
                 SELECT DISTINCT source FROM articles
                 WHERE ({condiciones})
@@ -733,7 +734,7 @@ def _fuentes_cobertura(terminos: list[str], desde: str,
     condiciones = " OR ".join(pares)
 
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with closing(sqlite3.connect(DB_PATH)) as conn:
             cur = conn.execute(f"""
                 SELECT DISTINCT source, COUNT(*) as cnt FROM articles
                 WHERE ({condiciones})
@@ -1438,6 +1439,7 @@ def detectar_blindspots(articulos: list[dict], horas: int = 72) -> list[dict]:
     placeholders = ",".join("?" for _ in mainstream_list)
     url_exclude = SQL_URL_EXCLUDE.strip()
 
+    conn = None
     try:
         conn = sqlite3.connect(DB_PATH)
         for art in articulos:
@@ -1472,8 +1474,10 @@ def detectar_blindspots(articulos: list[dict], horas: int = 72) -> list[dict]:
                     "mainstream_ausente": True,
                     "fuentes_mainstream": [],
                 })
-        conn.close()
     except Exception:
         pass
+    finally:
+        if conn is not None:
+            conn.close()
 
     return blindspots

@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 import sys
 from unittest.mock import patch
 
@@ -13,7 +14,7 @@ from informativo_raw.preview_enricher import enrich_articles, main
 def _seed(temp_store, make_article, *, url: str, preview: str) -> int:
     """Inserta un artículo real en temp_store y devuelve su id."""
     assert temp_store.save_article(make_article(url=url, preview=preview)) is True
-    with sqlite3.connect(temp_store.db_path) as conn:
+    with closing(sqlite3.connect(temp_store.db_path)) as conn, conn:
         return conn.execute("SELECT id FROM articles WHERE url = ?", (url,)).fetchone()[0]
 
 

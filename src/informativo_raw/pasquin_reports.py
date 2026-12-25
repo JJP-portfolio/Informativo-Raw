@@ -105,13 +105,16 @@ def _do_quality_report(store, hours: int = 72, as_json: bool = False):
     y otros indicadores de salud del pipeline.
     """
     import sqlite3
+    from contextlib import closing
 
-    with sqlite3.connect(store.db_path) as conn:
+    window_param = f"-{int(hours)} hours"
+    with closing(sqlite3.connect(store.db_path)) as conn:
         conn.row_factory = sqlite3.Row
 
         # Total en el período
         total = conn.execute(
-            f"SELECT COUNT(*) as c FROM articles WHERE scraped_at >= datetime('now', '-{hours} hours')",
+            "SELECT COUNT(*) as c FROM articles WHERE scraped_at >= datetime('now', ?)",
+            (window_param,),
         ).fetchone()["c"]
 
         if total == 0:
@@ -124,28 +127,33 @@ def _do_quality_report(store, hours: int = 72, as_json: bool = False):
 
         # Con preview bueno
         with_preview = conn.execute(
-            f"SELECT COUNT(*) as c FROM articles WHERE scraped_at >= datetime('now', '-{hours} hours') AND preview != '' AND preview IS NOT NULL AND length(preview) > 50",
+            "SELECT COUNT(*) as c FROM articles WHERE scraped_at >= datetime('now', ?) AND preview != '' AND preview IS NOT NULL AND length(preview) > 50",
+            (window_param,),
         ).fetchone()["c"]
 
         # Con clasificación
         classified = conn.execute(
-            f"SELECT COUNT(*) as c FROM articles WHERE scraped_at >= datetime('now', '-{hours} hours') AND classification != '{{}}' AND classification != '' AND classification IS NOT NULL",
+            "SELECT COUNT(*) as c FROM articles WHERE scraped_at >= datetime('now', ?) AND classification != '{}' AND classification != '' AND classification IS NOT NULL",
+            (window_param,),
         ).fetchone()["c"]
 
 
         # Con author
         with_author = conn.execute(
-            f"SELECT COUNT(*) as c FROM articles WHERE scraped_at >= datetime('now', '-{hours} hours') AND author != '' AND author IS NOT NULL",
+            "SELECT COUNT(*) as c FROM articles WHERE scraped_at >= datetime('now', ?) AND author != '' AND author IS NOT NULL",
+            (window_param,),
         ).fetchone()["c"]
 
         # Fuentes únicas activas
         fuentes = conn.execute(
-            f"SELECT source, COUNT(*) as cnt FROM articles WHERE scraped_at >= datetime('now', '-{hours} hours') GROUP BY source ORDER BY cnt DESC",
+            "SELECT source, COUNT(*) as cnt FROM articles WHERE scraped_at >= datetime('now', ?) GROUP BY source ORDER BY cnt DESC",
+            (window_param,),
         ).fetchall()
 
         # Artículos por hora (tasa de scraping)
         por_hora = conn.execute(
-            f"SELECT ROUND(COUNT(*) * 1.0 / {max(hours, 1)}, 1) as rate FROM articles WHERE scraped_at >= datetime('now', '-{hours} hours')",
+            "SELECT ROUND(COUNT(*) * 1.0 / ?, 1) as rate FROM articles WHERE scraped_at >= datetime('now', ?)",
+            (max(hours, 1), window_param),
         ).fetchone()["rate"]
 
     # Cobertura cross-source

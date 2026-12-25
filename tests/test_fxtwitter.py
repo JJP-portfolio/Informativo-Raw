@@ -126,11 +126,12 @@ class TestApiGetV2:
         """HTTPError dispara retry."""
         import urllib.error
 
-        mock_urlopen.side_effect = urllib.error.HTTPError(
-            "url", 500, "Server Error", {}, None
-        )
-
-        result = _api_get_v2("/status/500")
+        err = urllib.error.HTTPError("url", 500, "Server Error", {}, None)
+        mock_urlopen.side_effect = err
+        try:
+            result = _api_get_v2("/status/500")
+        finally:
+            err.close()
         assert result is None
         assert mock_urlopen.call_count == MAX_RETRIES
 

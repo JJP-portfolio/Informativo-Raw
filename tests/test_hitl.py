@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -148,7 +149,7 @@ def test_mark_rendered_rejects_unapproved_review_run(tmp_path):
 
 def test_legacy_schema_migrates_missing_package_hash(tmp_path):
     legacy_db = tmp_path / "legacy_hitl.db"
-    with sqlite3.connect(legacy_db) as conn:
+    with closing(sqlite3.connect(legacy_db)) as conn, conn:
         conn.execute(
             """CREATE TABLE hitl_runs (
                 run_id TEXT PRIMARY KEY,
@@ -176,7 +177,7 @@ def test_legacy_schema_migrates_missing_package_hash(tmp_path):
 
     store = HitlStore(str(legacy_db))
 
-    with sqlite3.connect(legacy_db) as conn:
+    with closing(sqlite3.connect(legacy_db)) as conn, conn:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(hitl_runs)")}
     assert "package_hash" in columns
 

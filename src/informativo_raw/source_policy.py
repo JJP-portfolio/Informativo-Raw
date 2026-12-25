@@ -278,6 +278,7 @@ def penalizar_por_feedback(url: str | None = None, source_key: str | None = None
     """
     cache = _load_confidence_cache()
     
+    conn = None
     try:
         conn = sqlite3.connect(DB_PATH)
         if source_key:
@@ -299,9 +300,11 @@ def penalizar_por_feedback(url: str | None = None, source_key: str | None = None
             row = cur.fetchone()
             if row:
                 penalizar_por_feedback(source_key=row[0])
-        conn.close()
     except Exception:
         pass
+    finally:
+        if conn is not None:
+            conn.close()
     
     _save_confidence_cache(cache)
 

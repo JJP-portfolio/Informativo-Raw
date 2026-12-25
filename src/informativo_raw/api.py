@@ -10,6 +10,7 @@ Endpoints:
 """
 
 import sqlite3
+from contextlib import closing
 from typing import Optional
 
 import uvicorn
@@ -64,7 +65,7 @@ def get_article(article_id: int):
 
 @app.get("/api/v1/sources")
 def list_sources():
-    with sqlite3.connect(DB_PATH) as conn:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.row_factory = sqlite3.Row
         cur = conn.execute(
             "SELECT source, COUNT(*) as count, MAX(scraped_at) as last "
@@ -76,7 +77,7 @@ def list_sources():
 
 @app.get("/api/v1/stats")
 def get_stats():
-    with sqlite3.connect(DB_PATH) as conn:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
         total = conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
         with_preview = conn.execute(
             "SELECT COUNT(*) FROM articles WHERE LENGTH(preview) > 50"

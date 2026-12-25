@@ -1,5 +1,6 @@
 """Tests de selección editorial y diversificación de artículos del pasquín."""
 
+from contextlib import closing
 from datetime import datetime
 
 import pytest
@@ -32,7 +33,7 @@ def _insert_article_with_scraped_at(temp_store, make_article, scraped_at: str, *
 
     art = make_article(**overrides)
     assert temp_store.save_article(art) is True
-    with sqlite3.connect(temp_store.db_path) as conn:
+    with closing(sqlite3.connect(temp_store.db_path)) as conn, conn:
         conn.execute(
             "UPDATE articles SET scraped_at = ? WHERE url = ?",
             (scraped_at, art["url"]),

@@ -2,6 +2,7 @@
 
 import os
 import sqlite3
+from contextlib import closing
 from datetime import datetime
 
 import pytest
@@ -17,7 +18,7 @@ class TestSqliteStore:
     def test_init_creates_db(self, store):
         """Al inicializar crea la DB con tablas."""
         assert os.path.exists(store.db_path)
-        with sqlite3.connect(store.db_path) as conn:
+        with closing(sqlite3.connect(store.db_path)) as conn, conn:
             tables = conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'"
             ).fetchall()
@@ -27,7 +28,7 @@ class TestSqliteStore:
 
     def test_init_indices(self, store):
         """Indices compuestos creados."""
-        with sqlite3.connect(store.db_path) as conn:
+        with closing(sqlite3.connect(store.db_path)) as conn, conn:
             indices = conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_%'"
             ).fetchall()
@@ -221,7 +222,7 @@ class TestWalMode:
         store = SqliteStore(db_path)
         # Cerrar y reabrir
         del store
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             journal = conn.execute("PRAGMA journal_mode").fetchone()[0]
             assert journal == "wal"
 
@@ -378,7 +379,7 @@ class TestSqliteStoreHoursAndProfileAndMigrations:
     """Tests para filtro hours, profile_history y migraciones idempotentes."""
 
     def test_get_articles_hours_y_source_hours(self, temp_store):
-        with sqlite3.connect(temp_store.db_path) as conn:
+        with closing(sqlite3.connect(temp_store.db_path)) as conn, conn:
             conn.executemany(
                 """INSERT INTO articles (source, title, url, preview, scraped_at)
                    VALUES (?, ?, ?, ?, datetime('now', ?))""",
@@ -421,12 +422,12 @@ class TestSqliteStoreHoursAndProfileAndMigrations:
         db_path = str(tmp_path / "migrated.db")
         first = SqliteStore(db_path)
         expected_versions = {1, 2, 3, 4, 5}
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             applied_first = {r[0] for r in conn.execute("SELECT version FROM _schema_version")}
         assert applied_first == expected_versions
 
         reopened = SqliteStore(db_path)
-        with sqlite3.connect(reopened.db_path) as conn:
+        with closing(sqlite3.connect(reopened.db_path)) as conn, conn:
             reopened._run_migrations(conn)
             rows = conn.execute("SELECT version, name FROM _schema_version ORDER BY version").fetchall()
         assert [r[0] for r in rows] == [1, 2, 3, 4, 5]
@@ -437,7 +438,7 @@ class TestSqliteStoreHoursAndProfileAndMigrations:
         from informativo_raw.storage.sqlite_store import SqliteStore
 
         db_path = str(tmp_path / "legacy.db")
-        with sqlite3.connect(db_path) as conn:
+        with closing(sqlite3.connect(db_path)) as conn, conn:
             conn.execute("""
                 CREATE TABLE articles (
                     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -455,7 +456,7 @@ class TestSqliteStoreHoursAndProfileAndMigrations:
             conn.commit()
 
         store = SqliteStore(db_path)
-        with sqlite3.connect(store.db_path) as conn:
+        with closing(sqlite3.connect(store.db_path)) as conn, conn:
             versions = conn.execute(
                 "SELECT version, name FROM _schema_version ORDER BY version"
             ).fetchall()

@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 from unittest.mock import patch
 
 from informativo_raw.query import _source_group, main
@@ -11,7 +12,7 @@ from informativo_raw.storage.sqlite_store import SqliteStore
 def _seed(store: SqliteStore, rows: list[dict]) -> list[dict]:
     """Inserta artículos con scraped_at explícito y devuelve las filas con id."""
     inserted = []
-    with sqlite3.connect(store.db_path) as conn:
+    with closing(sqlite3.connect(store.db_path)) as conn, conn:
         for row in rows:
             cur = conn.execute(
                 """

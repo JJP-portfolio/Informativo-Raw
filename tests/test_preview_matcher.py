@@ -2,6 +2,7 @@
 
 import logging
 import sqlite3
+from contextlib import closing
 import sys
 import types
 from datetime import datetime, timedelta
@@ -21,7 +22,7 @@ def _make_fixed_datetime(fixed_now: datetime):
 
 
 def _insert_article(store, source, title, url, preview, scraped_at):
-    with sqlite3.connect(store.db_path) as conn:
+    with closing(sqlite3.connect(store.db_path)) as conn, conn:
         cursor = conn.execute(
             """
             INSERT INTO articles (source, title, url, preview, scraped_at)
@@ -34,7 +35,7 @@ def _insert_article(store, source, title, url, preview, scraped_at):
 
 
 def _get_preview(store, article_id):
-    with sqlite3.connect(store.db_path) as conn:
+    with closing(sqlite3.connect(store.db_path)) as conn, conn:
         row = conn.execute(
             "SELECT preview FROM articles WHERE id = ?",
             (article_id,),
@@ -176,7 +177,7 @@ class TestBuscarMatchEnDb:
             recent,
         )
 
-        with sqlite3.connect(temp_store.db_path) as conn:
+        with closing(sqlite3.connect(temp_store.db_path)) as conn, conn:
             found = preview_matcher.buscar_match_en_db(
                 conn.cursor(),
                 "Argentina y Brasil firman acuerdo energético 2026",
@@ -193,7 +194,7 @@ class TestBuscarMatchEnDb:
         self, temp_store, monkeypatch, fixed_now
     ):
         monkeypatch.setattr(preview_matcher, "datetime", _make_fixed_datetime(fixed_now))
-        with sqlite3.connect(temp_store.db_path) as conn:
+        with closing(sqlite3.connect(temp_store.db_path)) as conn, conn:
             assert (
                 preview_matcher.buscar_match_en_db(conn.cursor(), "Energía", 1, "ANRED")
                 is None

@@ -1,5 +1,6 @@
-import sqlite3
 import logging
+import sqlite3
+from contextlib import contextmanager
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,7 @@ class SqliteStore:
     ]
 
     def _init_db(self):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             # WAL mode: 100x mejora en escritura concurrente
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("""
@@ -109,14 +110,14 @@ class SqliteStore:
             )
 
     def article_exists(self, url: str) -> bool:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cur = conn.execute("SELECT 1 FROM articles WHERE url = ?", (url,))
             return cur.fetchone() is not None
 
     # ── Profile history (LinkedIn) ─────────────────────────────────────────
     def get_known_experiences(self, profile_url: str) -> set[str]:
         """Retorna experience_keys conocidas para un perfil."""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             rows = conn.execute(
                 "SELECT experience_key FROM profile_history WHERE profile_url = ?",
                 (profile_url,),
@@ -126,7 +127,7 @@ class SqliteStore:
     def save_profile_experience(self, profile_url: str, experience_key: str,
                                 name: str, company: str, title: str):
         """Registra una experiencia laboral detectada."""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute(
                 """INSERT OR IGNORE INTO profile_history
                    (profile_url, experience_key, name, company, title, detected_at)
@@ -139,7 +140,7 @@ class SqliteStore:
         if self.article_exists(article["url"]):
             return False
         try:
-            with sqlite3.connect(self.db_path) as conn:
+            with self._connect() as conn:
                 conn.execute(
                     """
                     INSERT INTO articles (source, title, url, preview, category, author, published_at, classification)
@@ -163,7 +164,7 @@ class SqliteStore:
             return False
 
     def factcheck_exists(self, url: str) -> bool:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cur = conn.execute("SELECT 1 FROM factchecks WHERE article_url = ?", (url,))
             return cur.fetchone() is not None
 
@@ -172,7 +173,7 @@ class SqliteStore:
         if self.factcheck_exists(article_url):
             return False
         try:
-            with sqlite3.connect(self.db_path) as conn:
+            with self._connect() as conn:
                 conn.execute(
                     """
                     INSERT INTO factchecks (article_url, article_id, title, claim, verdict, published_at)
@@ -202,39 +203,54 @@ class SqliteStore:
                 skipped += 1
         return saved, skipped
 
+    @contextmanager
+    def _connect(self):
+        conn = sqlite3.connect(self.db_path)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
     def _save_many_batch(self, articles: list[dict]) -> tuple[int, int]:
         """Batch insert con executemany en una sola transacción."""
         if not articles:
             return 0, 0
 
-        # Filtrar duplicados contra DB (una sola query batch)
+        candidate_urls = list({a.get("url", "") for a in articles})
+        existentes: set[str] = set()
+        with self._connect() as conn:
+            for i in range(0, len(candidate_urls), 900):
+                chunk = candidate_urls[i:i + 900]
+                placeholders = ",".join("?" for _ in chunk)
+                cur = conn.execute(
+                    f"SELECT url FROM articles WHERE url IN ({placeholders})",
+                    chunk,
+                )
+                existentes.update(row[0] for row in cur.fetchall())
+
         urls_a_insertar = []
-        with sqlite3.connect(self.db_path) as conn:
-            existentes = set()
-            for a in articles:
-                url = a.get("url", "")
-                if url in existentes:
-                    continue
-                cur = conn.execute("SELECT 1 FROM articles WHERE url = ?", (url,))
-                if cur.fetchone():
-                    continue
-                existentes.add(url)
-                urls_a_insertar.append((
-                    a.get("source"),
-                    a.get("title", ""),
-                    url,
-                    a.get("preview", ""),
-                    a.get("category", ""),
-                    a.get("author", ""),
-                    a.get("published_at", ""),
-                    a.get("classification", "{}"),
-                ))
+        for a in articles:
+            url = a.get("url", "")
+            if url in existentes:
+                continue
+            existentes.add(url)
+            urls_a_insertar.append((
+                a.get("source"),
+                a.get("title", ""),
+                url,
+                a.get("preview", ""),
+                a.get("category", ""),
+                a.get("author", ""),
+                a.get("published_at", ""),
+                a.get("classification", "{}"),
+            ))
 
         if not urls_a_insertar:
             return 0, len(articles)
 
         try:
-            with sqlite3.connect(self.db_path) as conn:
+            with self._connect() as conn:
                 conn.executemany(
                     """INSERT INTO articles 
                     (source, title, url, preview, category, author, published_at, classification)
@@ -262,12 +278,12 @@ class SqliteStore:
             hours: Optional recency filter (only articles from last N hours)
         """
         columns = self.FIELD_SETS.get(fields, self.FIELD_SETS["full"])
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             if source and hours:
                 cur = conn.execute(
-                    f"SELECT {columns} FROM articles WHERE source = ? AND scraped_at >= datetime('now', '-{hours} hours') ORDER BY scraped_at DESC LIMIT ? OFFSET ?",
-                    (source, limit, offset),
+                    f"SELECT {columns} FROM articles WHERE source = ? AND scraped_at >= datetime('now', ?) ORDER BY scraped_at DESC LIMIT ? OFFSET ?",
+                    (source, f"-{int(hours)} hours", limit, offset),
                 )
             elif source:
                 cur = conn.execute(
@@ -276,8 +292,8 @@ class SqliteStore:
                 )
             elif hours:
                 cur = conn.execute(
-                    f"SELECT {columns} FROM articles WHERE scraped_at >= datetime('now', '-{hours} hours') ORDER BY scraped_at DESC LIMIT ? OFFSET ?",
-                    (limit, offset),
+                    f"SELECT {columns} FROM articles WHERE scraped_at >= datetime('now', ?) ORDER BY scraped_at DESC LIMIT ? OFFSET ?",
+                    (f"-{int(hours)} hours", limit, offset),
                 )
             else:
                 cur = conn.execute(
@@ -297,7 +313,7 @@ class SqliteStore:
             return []
         columns = self.FIELD_SETS.get(fields, self.FIELD_SETS["standard"])
         placeholders = ",".join("?" * len(ids))
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             cur = conn.execute(
                 f"SELECT {columns} FROM articles WHERE id IN ({placeholders}) ORDER BY scraped_at DESC",
@@ -306,7 +322,7 @@ class SqliteStore:
             return [dict(row) for row in cur.fetchall()]
 
     def count(self, source: str | None = None) -> int:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             if source:
                 cur = conn.execute("SELECT COUNT(*) FROM articles WHERE source = ?", (source,))
             else:
@@ -316,7 +332,7 @@ class SqliteStore:
     def update_classification(self, article_id: int, classification: dict) -> bool:
         import json
         try:
-            with sqlite3.connect(self.db_path) as conn:
+            with self._connect() as conn:
                 conn.execute(
                     "UPDATE articles SET classification = ? WHERE id = ?",
                     (json.dumps(classification, ensure_ascii=False), article_id),
@@ -328,7 +344,7 @@ class SqliteStore:
             return False
 
     def get_factchecks(self, limit: int = 50, offset: int = 0) -> list[dict]:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             cur = conn.execute(
                 "SELECT * FROM factchecks ORDER BY scraped_at DESC LIMIT ? OFFSET ?",
@@ -337,7 +353,7 @@ class SqliteStore:
             return [dict(row) for row in cur.fetchall()]
 
     def get_factcheck_by_verdict(self, verdict: str, limit: int = 20) -> list[dict]:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             cur = conn.execute(
                 "SELECT * FROM factchecks WHERE verdict = ? ORDER BY scraped_at DESC LIMIT ?",
@@ -346,7 +362,7 @@ class SqliteStore:
             return [dict(row) for row in cur.fetchall()]
 
     def last_scrape_time(self, source: str) -> str | None:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cur = conn.execute(
                 "SELECT MAX(scraped_at) FROM articles WHERE source = ?", (source,)
             )

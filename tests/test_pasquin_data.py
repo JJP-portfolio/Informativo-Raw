@@ -1,5 +1,6 @@
 """Tests para pasquin_data.py — clasificación de secciones y utilidades."""
 
+from contextlib import closing
 from datetime import datetime
 from unittest.mock import patch
 
@@ -968,7 +969,7 @@ def test_es_articulo_valido_filtra_leaks_y_preserva_interes_publico():
 def _crear_db_seleccion(tmp_path, rows):
     import sqlite3
     db_file = tmp_path / "sel.db"
-    with sqlite3.connect(db_file) as conn:
+    with closing(sqlite3.connect(db_file)) as conn, conn:
         conn.execute("""
             CREATE TABLE articles (
                 id INTEGER PRIMARY KEY,

@@ -10,6 +10,7 @@ Mejoras implementadas (Jun 2026):
 
 import sys
 import logging
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
@@ -303,7 +304,7 @@ def _enrich_fresh_articles(store: SqliteStore, max_articles: int = 10):
     import informativo_raw.preview_utils as preview_utils
     import sqlite3
 
-    with sqlite3.connect(store.db_path) as conn:
+    with closing(sqlite3.connect(store.db_path)) as conn, conn:
         # Artículos de las últimas 2 horas sin preview
         rows = conn.execute(
             """SELECT id, url FROM articles
@@ -321,7 +322,7 @@ def _enrich_fresh_articles(store: SqliteStore, max_articles: int = 10):
         try:
             preview = preview_utils.fetch_and_enrich(url, timeout=10)
             if preview and len(preview.strip()) > 50:
-                with sqlite3.connect(store.db_path) as conn:
+                with closing(sqlite3.connect(store.db_path)) as conn, conn:
                     conn.execute("UPDATE articles SET preview = ? WHERE id = ?",
                                  (preview, aid))
                     conn.commit()

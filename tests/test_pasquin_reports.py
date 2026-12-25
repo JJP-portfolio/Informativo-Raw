@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 
 from informativo_raw.pasquin_reports import _do_coverage_report, _do_quality_report
 
@@ -127,7 +128,7 @@ def test_quality_report_empty_db_and_out_of_window(capsys, temp_store, make_arti
     # Un artículo antiguo fuera de la ventana sigue dando total == 0
     old_art = make_article(source="ANRED", title="Nota fuera de ventana temporal")
     temp_store.save_article(old_art)
-    with sqlite3.connect(temp_store.db_path) as conn:
+    with closing(sqlite3.connect(temp_store.db_path)) as conn, conn:
         conn.execute("UPDATE articles SET scraped_at = datetime('now', '-200 hours')")
         conn.commit()
 

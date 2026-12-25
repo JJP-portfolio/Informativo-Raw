@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sqlite3
+from contextlib import closing
 import sys
 import unicodedata
 from datetime import datetime
@@ -259,7 +260,7 @@ def _cruzar_con_factchecks(articulo: dict) -> list[dict]:
         return []
 
     try:
-        with sqlite3.connect(DB_PATH) as conn:
+        with closing(sqlite3.connect(DB_PATH)) as conn, conn:
             conn.row_factory = sqlite3.Row
             # CASE WHEN suma explícitamente 1 por cada término que matchea
             casos = " + ".join(
@@ -696,7 +697,7 @@ def enrich_articles_previews(articles: list[dict], timeout: int = 15) -> list[di
     if still_missing:
         try:
             from informativo_raw.sources.preview_matcher import buscar_match_en_db
-            with sqlite3.connect(DB_PATH) as conn:
+            with closing(sqlite3.connect(DB_PATH)) as conn, conn:
                 cur = conn.cursor()
                 for a in still_missing:
                     matched = buscar_match_en_db(
@@ -986,7 +987,7 @@ def _do_review(
 
 def fetch_articles_by_ids(ids: list[int]) -> list[dict]:
     placeholders = ",".join("?" * len(ids))
-    with sqlite3.connect(DB_PATH) as conn:
+    with closing(sqlite3.connect(DB_PATH)) as conn, conn:
         conn.row_factory = sqlite3.Row
         cur = conn.execute(
             f"SELECT * FROM articles WHERE id IN ({placeholders}) ORDER BY scraped_at DESC",

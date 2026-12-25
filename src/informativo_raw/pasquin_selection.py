@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -146,7 +147,7 @@ def _fetch_pool_for_sources(
         WHERE _rn <= ?
         ORDER BY datetime(scraped_at) DESC, id DESC
     """
-    with sqlite3.connect(db_path or DB_PATH) as conn:
+    with closing(sqlite3.connect(db_path or DB_PATH)) as conn:
         conn.row_factory = sqlite3.Row
         cur = conn.execute(query, params)
         rows = []

@@ -1,5 +1,6 @@
 """Tests para filter_engine.py — funciones de filtrado y detección."""
 
+from contextlib import closing
 from informativo_raw.filter_engine import (
     es_farandula,
     es_lifestyle,
@@ -831,7 +832,7 @@ def test_detectar_blindspots_formato_fecha_y_id(tmp_path, monkeypatch, fixed_now
     reciente = (fixed_now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
     vieja = (fixed_now - timedelta(hours=120)).strftime("%Y-%m-%d %H:%M:%S")
 
-    with sqlite3.connect(db_file) as conn:
+    with closing(sqlite3.connect(db_file)) as conn, conn:
         conn.execute("""
             CREATE TABLE articles (
                 id INTEGER PRIMARY KEY,
@@ -1024,7 +1025,7 @@ class TestFiltrosHoroscopoClimaAgenda:
 def _insert_article_with_ts(store, *, source: str, title: str, url: str, scraped_at: str, preview: str = "Cobertura informativa amplia con datos concretos."):
     import sqlite3
 
-    with sqlite3.connect(store.db_path) as conn:
+    with closing(sqlite3.connect(store.db_path)) as conn, conn:
         conn.execute(
             "INSERT INTO articles (source, title, url, preview, scraped_at) VALUES (?, ?, ?, ?, ?)",
             (source, title, url, preview, scraped_at),

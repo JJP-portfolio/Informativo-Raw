@@ -6,6 +6,7 @@ import hashlib
 import json
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 
@@ -31,8 +32,17 @@ class HitlStore:
         self.db_path = db_path
         self._ensure_schema()
 
+    @contextmanager
+    def _connect(self):
+        conn = sqlite3.connect(self.db_path)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
     def _ensure_schema(self):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute(
                 """CREATE TABLE IF NOT EXISTS hitl_runs (
                     run_id TEXT PRIMARY KEY,
@@ -85,7 +95,7 @@ class HitlStore:
             "created_at": now,
             "updated_at": now,
         }
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute(
                 """INSERT INTO hitl_runs
                    (run_id, pipeline, status, candidate_ids, candidate_hash,
@@ -100,7 +110,7 @@ class HitlStore:
         return run
 
     def get_run(self, run_id: str) -> dict | None:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute(
                 "SELECT * FROM hitl_runs WHERE run_id = ?", (run_id,)
@@ -119,7 +129,7 @@ class HitlStore:
         if decision not in {"include", "omit"}:
             raise ValueError(f"Decisión HITL inválida: {decision}")
         now = _now()
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute(
                 """INSERT INTO hitl_decisions
                    (run_id, article_id, decision, actor, comment, decided_at)
@@ -136,7 +146,7 @@ class HitlStore:
             conn.commit()
 
     def decisions(self, run_id: str) -> dict[int, dict]:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             rows = conn.execute(
                 "SELECT * FROM hitl_decisions WHERE run_id = ?", (run_id,)
@@ -160,7 +170,7 @@ class HitlStore:
             "selected_ids": selected,
         })
         now = _now()
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute(
                 """UPDATE hitl_runs
                    SET status=?, selected_ids=?, approval_hash=?,
@@ -191,7 +201,7 @@ class HitlStore:
                 return run
             raise ValueError("El paquete renderizado cambió después de la aprobación")
         now = _now()
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute(
                 """UPDATE hitl_runs
                    SET status=?, rendered_hash=?, package_hash=?, updated_at=?
@@ -206,7 +216,7 @@ class HitlStore:
             "main_message": text,
             "second_message": second_message,
         })
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute(
                 """SELECT * FROM hitl_runs
@@ -218,7 +228,7 @@ class HitlStore:
 
     def mark_published(self, run_id: str):
         now = _now()
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute(
                 """UPDATE hitl_runs SET status=?, published_at=?, updated_at=?
                    WHERE run_id=? AND status=?""",
