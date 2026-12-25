@@ -983,3 +983,230 @@ def test_ssot_subconjuntos_tiers_exportados_e_infobae_base_cero():
     assert _base_fuente_score("CLARIN") == 2.0
     assert _base_fuente_score("ANRED") == 16.0
     assert _base_fuente_score("NODAL") == 14.0
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# es_horoscopo / es_clima_forecast / es_agenda
+# ══════════════════════════════════════════════════════════════════════════════
+
+class TestFiltrosHoroscopoClimaAgenda:
+    def test_es_horoscopo(self):
+        from informativo_raw.filter_engine import es_horoscopo
+
+        assert es_horoscopo(_art(title="Horóscopo semanal para cada signo"))
+        assert es_horoscopo(_art(title="Luna en Aries: qué energía trae"))
+        assert es_horoscopo(_art(title="Cómo interpretar tu carta astral y numerología"))
+        assert not es_horoscopo(_art(title="", preview=""))
+        assert not es_horoscopo(_art(title="Debate parlamentario sobre tarifas públicas"))
+
+    def test_es_clima_forecast(self):
+        from informativo_raw.filter_engine import es_clima_forecast
+
+        assert es_clima_forecast(_art(title="Clima en AMBA: jornada fresca y nublada"))
+        assert es_clima_forecast(_art(title="Pronóstico del tiempo para mañana en la ciudad"))
+        assert es_clima_forecast(_art(title="Clima en Morón para este fin de semana"))
+        assert not es_clima_forecast(_art(title="", preview=""))
+        assert not es_clima_forecast(_art(title="La sequía prolongada impacta la cosecha regional"))
+
+    def test_es_agenda(self):
+        from informativo_raw.filter_engine import es_agenda
+
+        assert es_agenda(_art(title="Convocatoria abierta para el nuevo ciclo anual"))
+        assert es_agenda(_art(title="Charla gratuita en el centro cultural barrial"))
+        assert es_agenda(_art(title="Feria con entrada libre y gratuita este sábado"))
+        assert not es_agenda(_art(title="Trabajadores convocaron a una asamblea por salarios"))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Cobertura cross-source sobre temp_store real
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _insert_article_with_ts(store, *, source: str, title: str, url: str, scraped_at: str, preview: str = "Cobertura informativa amplia con datos concretos."):
+    import sqlite3
+
+    with sqlite3.connect(store.db_path) as conn:
+        conn.execute(
+            "INSERT INTO articles (source, title, url, preview, scraped_at) VALUES (?, ?, ?, ?, ?)",
+            (source, title, url, preview, scraped_at),
+        )
+        conn.commit()
+
+
+class TestCoberturaCrossSource:
+    def test_tiene_cobertura_suficiente(self, temp_store, tmp_path, monkeypatch, fixed_now):
+        from datetime import datetime, timedelta
+        import informativo_raw.filter_engine as fe
+        import informativo_raw.source_policy as sp
+
+        class _FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed_now
+
+        monkeypatch.setattr(fe, "datetime", _FrozenDatetime)
+        monkeypatch.setattr(fe, "DB_PATH", temp_store.db_path)
+        monkeypatch.setattr(sp, "DB_PATH", temp_store.db_path)
+        monkeypatch.setattr(sp, "CONFIDENCE_CACHE_PATH", str(tmp_path / "conf.json"))
+
+        reciente = (fixed_now - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S")
+        vieja = (fixed_now - timedelta(hours=120)).strftime("%Y-%m-%dT%H:%M:%S")
+
+        titulo = "Femicidio en Quilmes conmociona a la comunidad local"
+        assert not fe.tiene_cobertura_suficiente(_art(title="Hola", source="ANRED"))
+
+        _insert_article_with_ts(
+            temp_store, source="CLARIN", title=titulo,
+            url="https://clarin.com/nota-1", scraped_at=reciente,
+        )
+        _insert_article_with_ts(
+            temp_store, source="PAGINA12", title=titulo,
+            url="https://pagina12.com.ar/nota-2", scraped_at=reciente,
+        )
+        # No debe contar: URL excluida por /teleshow/
+        _insert_article_with_ts(
+            temp_store, source="INFOBAE", title=titulo,
+            url="https://infobae.com/teleshow/nota-3", scraped_at=reciente,
+        )
+        # No debe contar: fuera de la ventana de 72h
+        _insert_article_with_ts(
+            temp_store, source="LANACION", title=titulo,
+            url="https://lanacion.com.ar/nota-4", scraped_at=vieja,
+        )
+
+        # Solo 2 fuentes válidas + actual = 3 < min_medios=4
+        assert not fe.tiene_cobertura_suficiente(_art(title=titulo, source="ANRED"), min_medios=4, horas=72)
+
+        _insert_article_with_ts(
+            temp_store, source="TELAM", title=titulo,
+            url="https://telam.com.ar/nota-5", scraped_at=reciente,
+        )
+        # Ahora 3 fuentes válidas + actual = 4 >= 4
+        assert fe.tiene_cobertura_suficiente(_art(title=titulo, source="ANRED"), min_medios=4, horas=72)
+
+    def test_cobertura_multifuente(self, temp_store, tmp_path, monkeypatch, fixed_now):
+        from datetime import datetime, timedelta
+        import informativo_raw.filter_engine as fe
+        import informativo_raw.source_policy as sp
+
+        class _FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed_now
+
+        monkeypatch.setattr(fe, "datetime", _FrozenDatetime)
+        monkeypatch.setattr(fe, "DB_PATH", temp_store.db_path)
+        monkeypatch.setattr(sp, "DB_PATH", temp_store.db_path)
+        monkeypatch.setattr(sp, "CONFIDENCE_CACHE_PATH", str(tmp_path / "conf.json"))
+
+        reciente = (fixed_now - timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S")
+        titulo = "Conflicto ferroviario paraliza ramal Sarmiento en Merlo"
+
+        # ZO y fuentes con confianza >= 5 pasan directo
+        assert fe.cobertura_multifuente(_art(title=titulo, source="UNMEDIO")) == (True, [])
+        assert fe.cobertura_multifuente(_art(title=titulo, source="CLARIN")) == (True, [])
+
+        # Baja confianza (RT=3) con < 2 términos clave
+        assert fe.cobertura_multifuente(_art(title="Hola", source="RT")) == (False, [])
+
+        # RT (3) sin fuentes extra confiables
+        assert fe.cobertura_multifuente(_art(title=titulo, source="RT")) == (False, [])
+
+        # Fuente de MENOR confianza (SPUTNIK=2) no valida a RT (3)
+        _insert_article_with_ts(
+            temp_store, source="SPUTNIK", title=titulo,
+            url="https://sputnik.test/1", scraped_at=reciente,
+        )
+        assert fe.cobertura_multifuente(_art(title=titulo, source="RT")) == (False, [])
+
+        # Fuente de MAYOR confianza (NA=10) sí valida a RT (3)
+        _insert_article_with_ts(
+            temp_store, source="NA", title=titulo,
+            url="https://na.test/1", scraped_at=reciente,
+        )
+        pasa, fuentes = fe.cobertura_multifuente(_art(title=titulo, source="RT"))
+        assert pasa is True
+        assert fuentes == ["NA"]
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# update_source_confidence y get_source_confidence (persistencia y clamp)
+# ══════════════════════════════════════════════════════════════════════════════
+
+class TestAdaptiveConfidence:
+    def test_descarte_y_retencion_con_topes_y_persistencia(self, tmp_path, monkeypatch):
+        import json
+        import informativo_raw.source_policy as sp
+
+        cache_file = tmp_path / "confidence_cache.json"
+        monkeypatch.setattr(sp, "CONFIDENCE_CACHE_PATH", str(cache_file))
+
+        # Menos de 5 muestras no ajusta todavía
+        for _ in range(4):
+            sp.update_source_confidence("CLARIN", was_discarded=True)
+        assert json.loads(cache_file.read_text(encoding="utf-8"))["CLARIN"]["ajuste"] == 0
+
+        # Con total >= 5 y ratio >= 0.6 decrementa ajuste hasta tope -5
+        for _ in range(6):
+            sp.update_source_confidence("CLARIN", was_discarded=True)
+        data = json.loads(cache_file.read_text(encoding="utf-8"))
+        assert data["CLARIN"]["ajuste"] == -5
+        assert data["CLARIN"]["total"] == 10
+        assert data["CLARIN"]["discard"] == 10
+
+        # Recompensa de retención cuando total >= 5 sube +0.5 hasta tope +5
+        for _ in range(15):
+            sp.update_source_confidence("NA", was_discarded=False)
+        data = json.loads(cache_file.read_text(encoding="utf-8"))
+        assert data["NA"]["ajuste"] == 5
+
+    def test_get_source_confidence_clamp_uno_a_diez(self, tmp_path, monkeypatch):
+        import json
+        import informativo_raw.source_policy as sp
+
+        cache_file = tmp_path / "confidence_cache.json"
+        cache_file.write_text(
+            json.dumps({
+                "SPUTNIK": {"ajuste": -5, "total": 10, "discard": 10, "feedback": 0},
+                "AP": {"ajuste": 5, "total": 10, "discard": 0, "feedback": 0},
+            }),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(sp, "CONFIDENCE_CACHE_PATH", str(cache_file))
+
+        # Base SPUTNIK=2 + (-5) -> clamp a 1
+        assert sp.get_source_confidence("SPUTNIK") == 1
+        # Base AP=10 + 5 -> clamp a 10
+        assert sp.get_source_confidence("AP") == 10
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# get_credibility_score: penalización por posible_ia y propaganda
+# ══════════════════════════════════════════════════════════════════════════════
+
+def test_credibility_score_penaliza_posible_ia_y_propaganda(tmp_path, monkeypatch):
+    import informativo_raw.filter_engine as fe
+    import informativo_raw.source_policy as sp
+
+    monkeypatch.setattr(sp, "CONFIDENCE_CACHE_PATH", str(tmp_path / "conf.json"))
+
+    art_ia = _art(
+        title="Es importante destacar que en este sentido vale la pena señalar",
+        preview="Cabe mencionar que no obstante es fundamental considerar por otra parte.",
+        source="ELDESTAPE",
+    )
+    res_ia = fe.get_credibility_score(art_ia)
+    assert "posible_ia" in res_ia["penalties"]
+    assert res_ia["score"] == 4.0
+
+    art_prop = _art(
+        title="Escandaloso: la casta populista en el peor de la historia",
+        preview=(
+            'Milei afirmó: "El acuerdo de 2026 es histórico". '
+            "Lo que no te cuentan los medios y todos saben sobre el debate."
+        ),
+        source="CLARIN",
+    )
+    res_prop = fe.get_credibility_score(art_prop)
+    assert "posible_ia" not in res_prop["penalties"]
+    assert any(p.startswith("propaganda:") for p in res_prop["penalties"])
+    assert res_prop["score"] == 5.0

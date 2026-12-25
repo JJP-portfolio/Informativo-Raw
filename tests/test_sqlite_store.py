@@ -374,5 +374,94 @@ class TestSqliteStoreFactchecks:
         assert result == store.get_articles_by_ids([1], fields="minimal")[0]["scraped_at"]
 
 
+class TestSqliteStoreHoursAndProfileAndMigrations:
+    """Tests para filtro hours, profile_history y migraciones idempotentes."""
+
+    def test_get_articles_hours_y_source_hours(self, temp_store):
+        with sqlite3.connect(temp_store.db_path) as conn:
+            conn.executemany(
+                """INSERT INTO articles (source, title, url, preview, scraped_at)
+                   VALUES (?, ?, ?, ?, datetime('now', ?))""",
+                [
+                    ("SRC_A", "Reciente A", "https://ejemplo.test/rec-a", "Texto A", "-1 hour"),
+                    ("SRC_A", "Vieja A", "https://ejemplo.test/old-a", "Texto A", "-48 hours"),
+                    ("SRC_B", "Reciente B", "https://ejemplo.test/rec-b", "Texto B", "-2 hours"),
+                    ("SRC_B", "Vieja B", "https://ejemplo.test/old-b", "Texto B", "-72 hours"),
+                ],
+            )
+            conn.commit()
+
+        recientes = temp_store.get_articles(hours=24)
+        assert {a["url"] for a in recientes} == {
+            "https://ejemplo.test/rec-a",
+            "https://ejemplo.test/rec-b",
+        }
+
+        recientes_a = temp_store.get_articles(source="SRC_A", hours=24)
+        assert [a["url"] for a in recientes_a] == ["https://ejemplo.test/rec-a"]
+
+    def test_profile_history_save_y_get_known_experiences(self, temp_store):
+        url_a = "https://linkedin.example/in/persona-a"
+        url_b = "https://linkedin.example/in/persona-b"
+
+        assert temp_store.get_known_experiences(url_a) == set()
+
+        temp_store.save_profile_experience(url_a, "exp-1", "Persona A", "Coop 1", "Prensa")
+        temp_store.save_profile_experience(url_a, "exp-2", "Persona A", "Coop 2", "Editora")
+        # Duplicado (profile_url, experience_key) se ignora sin error
+        temp_store.save_profile_experience(url_a, "exp-1", "Persona A", "Otra", "Otro")
+        temp_store.save_profile_experience(url_b, "exp-9", "Persona B", "Radio", "Conductora")
+
+        assert temp_store.get_known_experiences(url_a) == {"exp-1", "exp-2"}
+        assert temp_store.get_known_experiences(url_b) == {"exp-9"}
+
+    def test_run_migrations_idempotente_al_reabrir(self, tmp_path):
+        from informativo_raw.storage.sqlite_store import SqliteStore
+
+        db_path = str(tmp_path / "migrated.db")
+        first = SqliteStore(db_path)
+        expected_versions = {1, 2, 3, 4, 5}
+        with sqlite3.connect(db_path) as conn:
+            applied_first = {r[0] for r in conn.execute("SELECT version FROM _schema_version")}
+        assert applied_first == expected_versions
+
+        reopened = SqliteStore(db_path)
+        with sqlite3.connect(reopened.db_path) as conn:
+            reopened._run_migrations(conn)
+            rows = conn.execute("SELECT version, name FROM _schema_version ORDER BY version").fetchall()
+        assert [r[0] for r in rows] == [1, 2, 3, 4, 5]
+        assert rows[0] == (1, "001_add_classification")
+        assert first.count() == 0
+
+    def test_backfill_001_add_classification(self, tmp_path):
+        from informativo_raw.storage.sqlite_store import SqliteStore
+
+        db_path = str(tmp_path / "legacy.db")
+        with sqlite3.connect(db_path) as conn:
+            conn.execute("""
+                CREATE TABLE articles (
+                    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                    source       TEXT    NOT NULL,
+                    title        TEXT    NOT NULL,
+                    url          TEXT    NOT NULL UNIQUE,
+                    preview      TEXT,
+                    category     TEXT,
+                    author       TEXT,
+                    published_at TEXT,
+                    scraped_at   TEXT    DEFAULT (datetime('now')),
+                    classification TEXT  DEFAULT '{}'
+                )
+            """)
+            conn.commit()
+
+        store = SqliteStore(db_path)
+        with sqlite3.connect(store.db_path) as conn:
+            versions = conn.execute(
+                "SELECT version, name FROM _schema_version ORDER BY version"
+            ).fetchall()
+        assert versions[0] == (1, "001_add_classification")
+        assert [v[0] for v in versions] == [1, 2, 3, 4, 5]
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
