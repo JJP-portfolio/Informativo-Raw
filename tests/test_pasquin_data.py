@@ -1,11 +1,9 @@
 """Tests para pasquin_data.py — clasificación de secciones y utilidades."""
 
-import sys
-import os
-import pytest
+from datetime import datetime
 from unittest.mock import patch
 
-from datetime import datetime
+import pytest
 
 from informativo_raw.pasquin_data import (
     formato_fecha_es,
@@ -602,18 +600,6 @@ def test_armar_sections():
     assert "INTERNACIONALES" in sections
     assert "DEPORTES" in sections
 
-def test_armar_sections_clima():
-    """Artículos con _es_clima van a GENERAL (CLIMA se movió a segundo mensaje)."""
-    arts = [
-        _art(title="Pronóstico del tiempo AMBA", id_num=1, source="NA"),
-        _art(title="Clima en Buenos Aires", id_num=2, source="NA"),
-    ]
-    arts[0]["_es_clima"] = True
-    arts[1]["_es_clima"] = True
-    sections = armar_sections(arts)
-    # Sin CLIMA section, estos artículos caen a GENERAL
-    assert "CLIMA" not in sections
-
 
 # ══════════════════════════════════════════════════════════════════════════════
 # _nombre_seccion
@@ -646,47 +632,19 @@ def test_resumir_para_cadena():
 
 # ── Tests para argumento --date ───────────────────────────────────────────────
 
-import pytest
-from unittest.mock import patch
-
-
-def test_date_default_today():
-    """--date tiene default 'today' (ya no es obligatorio)."""
-    import argparse
-    p = argparse.ArgumentParser()
-    p.add_argument("--date", type=str, default="today")
-    args = p.parse_args([])
-    assert args.date == "today"
-
-
-def test_date_con_valor_explicito():
-    """--date acepta 'today' explícito."""
-    import argparse
-    p = argparse.ArgumentParser()
-    p.add_argument("--date", type=str, default="today")
-    args = p.parse_args(["--date", "today"])
-    assert args.date == "today"
-
-
-def test_date_con_formato_iso():
-    """--date acepta YYYY-MM-DD."""
-    import argparse
-    p = argparse.ArgumentParser()
-    p.add_argument("--date", type=str, default="today")
-    args = p.parse_args(["--date", "2026-06-28"])
-    assert args.date == "2026-06-28"
-
 
 def test_date_por_defecto_no_obligatorio():
     """No pasar --date no causa SystemExit (default today)."""
-    with patch('sys.argv', ['pasquin_data.py', '--limit', '1', '--json']):
-        with patch('informativo_raw.pasquin_data.fetch_latest_articles') as mock_fetch:
-            mock_fetch.return_value = []
-            try:
-                import informativo_raw.pasquin_data as pasquin_data
-                pasquin_data.main()
-            except SystemExit:
-                pytest.fail("No debería lanzar SystemExit por falta de --date")
+    with (
+        patch('sys.argv', ['pasquin_data.py', '--limit', '1', '--json']),
+        patch('informativo_raw.pasquin_data.fetch_latest_articles') as mock_fetch,
+    ):
+        mock_fetch.return_value = []
+        try:
+            import informativo_raw.pasquin_data as pasquin_data
+            pasquin_data.main()
+        except SystemExit:
+            pytest.fail("No debería lanzar SystemExit por falta de --date")
 
 
 # ── Tests para tier label (V3) ────────────────────────────────────────────────
@@ -856,8 +814,9 @@ def test_seleccion_diversa_ordena_por_preview():
     result = _seleccion_diversa(arts, cupo=3)
     # De NA debería ir primero el de preview más largo
     na_arts = [a for a in result if a["source"] == "NA"]
-    if len(na_arts) >= 2:
-        assert na_arts[0]["title"] == "Largo"  # preview más largo primero
+    assert len(na_arts) == 2
+    assert na_arts[0]["title"] == "Largo"
+    assert na_arts[1]["title"] == "Corto"
 
 
 def test_seleccion_diversa_prioriza_mejor_tier():
@@ -1030,20 +989,19 @@ def _crear_db_seleccion(tmp_path, rows):
     return str(db_file)
 
 
-def test_fetch_pool_row_number_sin_crowd_out_y_exclude_en_cte(tmp_path):
-    from datetime import datetime, timedelta
+def test_fetch_pool_row_number_sin_crowd_out_y_exclude_en_cte(tmp_path, fixed_now):
+    from datetime import timedelta
     from informativo_raw.pasquin_selection import _fetch_pool_for_sources
 
-    ahora = datetime.now()
     rows = []
     aid = 1
     # CLARIN mete 30 artículos más nuevos que ANSOL/PAGINA12
     for i in range(30):
-        ts = (ahora - timedelta(minutes=i)).strftime("%Y-%m-%d %H:%M:%S")
+        ts = (fixed_now - timedelta(minutes=i)).strftime("%Y-%m-%d %H:%M:%S")
         rows.append((aid, "CLARIN", f"Nota Clarín {i}", "Texto completo de prueba.", f"https://clarin.com/{aid}", "", "{}", "", ts))
         aid += 1
     for i in range(4):
-        ts = (ahora - timedelta(hours=3, minutes=i)).strftime("%Y-%m-%d %H:%M:%S")
+        ts = (fixed_now - timedelta(hours=3, minutes=i)).strftime("%Y-%m-%d %H:%M:%S")
         rows.append((aid, "PAGINA12", f"Nota P12 {i}", "Texto completo de prueba.", f"https://p12.com/{aid}", "", "{}", "", ts))
         aid += 1
 
@@ -1053,6 +1011,7 @@ def test_fetch_pool_row_number_sin_crowd_out_y_exclude_en_cte(tmp_path):
         {"CLARIN", "PAGINA12"},
         hours=24,
         per_source_limit=3,
+        ref_date=fixed_now.strftime("%Y-%m-%d"),
         exclude_ids={1, 2},
         db_path=db_file,
     )
@@ -1062,14 +1021,13 @@ def test_fetch_pool_row_number_sin_crowd_out_y_exclude_en_cte(tmp_path):
     assert len(p12_ids) == 3
 
 
-def test_fetch_latest_articles_piramide_comunitaria_y_ventanas(tmp_path, monkeypatch):
-    from datetime import datetime, timedelta
+def test_fetch_latest_articles_piramide_comunitaria_y_ventanas(tmp_path, monkeypatch, fixed_now):
+    from datetime import timedelta
     import informativo_raw.pasquin_selection as ps
     import informativo_raw.filter_engine as fe
 
-    ahora = datetime.now()
-    ts_rec = (ahora - timedelta(hours=6)).strftime("%Y-%m-%d %H:%M:%S")
-    ts_72h = (ahora - timedelta(hours=72)).strftime("%Y-%m-%d %H:%M:%S")
+    ts_rec = (fixed_now - timedelta(hours=6)).strftime("%Y-%m-%d %H:%M:%S")
+    ts_72h = (fixed_now - timedelta(hours=72)).strftime("%Y-%m-%d %H:%M:%S")
 
     rows = []
     aid = 1
@@ -1160,6 +1118,7 @@ def test_fetch_latest_articles_piramide_comunitaria_y_ventanas(tmp_path, monkeyp
 
     res = ps.fetch_latest_articles(
         20,
+        ref_date=fixed_now.strftime("%Y-%m-%d"),
         article_validator=lambda a, check_femicidio=False: True,
         perfil="comunitario",
     )
@@ -1184,6 +1143,7 @@ def test_fetch_latest_articles_piramide_comunitaria_y_ventanas(tmp_path, monkeyp
     vistos: set[str] = set()
     ps.fetch_latest_articles(
         20,
+        ref_date=fixed_now.strftime("%Y-%m-%d"),
         article_validator=lambda a, check_femicidio=False: vistos.add(a["source"]) or True,
         perfil="equilibrado",
         days=4,
@@ -1337,9 +1297,11 @@ def test_feedback_sin_ids_lanza_error_claro(feedback_val, capsys):
     """--feedback sin --ids debe fallar con mensaje claro de argparse, no UnboundLocalError."""
     import informativo_raw.pasquin_data as pasquin_data
 
-    with patch("sys.argv", ["pasquin_data.py", "--feedback", feedback_val, "--limit", "1"]):
-        with pytest.raises(SystemExit) as exc:
-            pasquin_data.main()
+    with (
+        patch("sys.argv", ["pasquin_data.py", "--feedback", feedback_val, "--limit", "1"]),
+        pytest.raises(SystemExit) as exc,
+    ):
+        pasquin_data.main()
 
     assert exc.value.code == 2
     err = capsys.readouterr().err

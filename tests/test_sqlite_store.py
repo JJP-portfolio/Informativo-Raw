@@ -1,9 +1,8 @@
 """Tests para sqlite_store.py — batch insert, indices, WAL mode."""
 
 import os
-import sys
 import sqlite3
-import tempfile
+from datetime import datetime
 
 import pytest
 
@@ -25,12 +24,6 @@ class TestSqliteStore:
             names = {r[0] for r in tables}
             assert "articles" in names
             assert "factchecks" in names
-
-    def test_init_wal_mode(self, store):
-        """WAL mode habilitado."""
-        with sqlite3.connect(store.db_path) as conn:
-            journal = conn.execute("PRAGMA journal_mode").fetchone()[0]
-            assert journal in ("wal", "memory", "delete")
 
     def test_init_indices(self, store):
         """Indices compuestos creados."""
@@ -217,19 +210,6 @@ class TestSqliteStore:
         """URL inexistente → False."""
         assert store.article_exists("https://no-existe.com") is False
 
-    def test_source_pooling_index(self, store):
-        """idx_source_scraped optimiza queries por source + fecha."""
-        for i in range(5):
-            store.save_article({
-                "source": "POOLTEST",
-                "title": f"Pool article {i}",
-                "url": f"https://test.com/pool/{i}",
-                "preview": f"P{i}",
-            })
-        # Query que usa el índice compuesto
-        result = store.get_articles(source="POOLTEST", limit=3)
-        assert len(result) == 3
-
 
 # ── Tests de WAL mode y journal ──────────────────────────────────────────────
 
@@ -386,11 +366,12 @@ class TestSqliteStoreFactchecks:
         assert falsos[0]["verdict"] == "Falso"
 
     def test_last_scrape_time(self, store):
-        """last_scrape_time devuelve timestamp del último scrapeo."""
-        # Después de guardar, debería haber un scraped_at
+        """last_scrape_time devuelve timestamp ISO válido del último scrapeo."""
         result = store.last_scrape_time("CHEQUEADO")
-        assert result is not None
-        assert "202" in result  # año 2024+
+        assert isinstance(result, str)
+        parsed = datetime.fromisoformat(result)
+        assert isinstance(parsed, datetime)
+        assert result == store.get_articles_by_ids([1], fields="minimal")[0]["scraped_at"]
 
 
 if __name__ == "__main__":

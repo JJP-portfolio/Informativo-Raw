@@ -4,8 +4,6 @@ import json
 import sqlite3
 from unittest.mock import patch
 
-import pytest
-
 from informativo_raw.query import _source_group, main
 from informativo_raw.storage.sqlite_store import SqliteStore
 

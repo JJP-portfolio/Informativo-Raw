@@ -1,8 +1,5 @@
 """Tests para classifier/geo.py — clasificación geográfica."""
 
-import sys
-import os
-
 from informativo_raw.classifier.geo import classify_geo
 
 

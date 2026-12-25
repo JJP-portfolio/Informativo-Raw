@@ -1,8 +1,7 @@
 """Tests para reporte_suscripciones.py."""
 
-import json
 import sqlite3
-import tempfile
+from datetime import timedelta
 
 import pytest
 
@@ -32,24 +31,26 @@ def db_empty(tmp_path):
 
 
 @pytest.fixture
-def db_con_varios(db_empty):
-    """Misma BD con 6 suscriptores de ejemplo."""
+def db_con_varios(db_empty, fixed_now):
+    """Misma BD con 6 suscriptores de ejemplo y fechas deterministas."""
     conn = sqlite3.connect(db_empty)
+    def ts(days):
+        return (fixed_now - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     datos = [
-        # (user_id, username, mail, estado, monto)
-        (111, "@user1", "a@b.com", "activo", 2600),
-        (222, "@user2", "c@d.com", "activo", 2600),
-        (333, "@user3", "e@f.com", "activo", 1),
-        (444, "@user4", "g@h.com", "pendiente_activacion", 1500),
-        (555, "@user5", "i@j.com", "rechazado", 100),
-        (666, "@user6", "k@l.com", "rechazado", 50),
+        # (user_id, username, mail, estado, monto, created_at)
+        (111, "@user1", "a@b.com", "activo", 2600, ts(60)),  # > 30 días
+        (222, "@user2", "c@d.com", "activo", 2600, ts(40)),  # > 30 días
+        (333, "@user3", "e@f.com", "activo", 1, ts(20)),     # 8–30 días
+        (444, "@user4", "g@h.com", "pendiente_activacion", 1500, ts(10)),  # 8–30 días
+        (555, "@user5", "i@j.com", "rechazado", 100, ts(5)),  # últimos 7 días
+        (666, "@user6", "k@l.com", "rechazado", 50, ts(2)),   # últimos 7 días
     ]
-    for uid, uname, mail, estado, monto in datos:
+    for uid, uname, mail, estado, monto, created_at in datos:
         conn.execute(
             """INSERT INTO suscriptores
-               (telegram_user_id, telegram_username, mail, estado, monto)
-               VALUES (?, ?, ?, ?, ?)""",
-            (uid, uname, mail, estado, monto),
+               (telegram_user_id, telegram_username, mail, estado, monto, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (uid, uname, mail, estado, monto, created_at),
         )
     conn.commit()
     conn.close()
@@ -77,8 +78,14 @@ class TestReporte:
         assert data["ultimos_registros"] == []
         assert "generado" in data
 
-    def test_con_varios(self, db_con_varios, monkeypatch):
+    def test_con_varios(self, db_con_varios, fixed_now, monkeypatch):
+        class _FakeDatetime:
+            @staticmethod
+            def now():
+                return fixed_now
+
         monkeypatch.setattr("informativo_raw.publisher.reporte_suscripciones.DB_PATH", db_con_varios)
+        monkeypatch.setattr("informativo_raw.publisher.reporte_suscripciones.datetime", _FakeDatetime)
         conn = conectar()
         data = reporte(conn)
         conn.close()
@@ -88,6 +95,8 @@ class TestReporte:
         assert data["pendientes"] == 1
         assert data["rechazados"] == 2
         assert data["recaudacion_historica"] == 6851  # 5201+1500+100+50
+        assert data["nuevos_semana"] == 2
+        assert data["nuevos_mes"] == 4
         assert data["desglose_tiers"] == {1: 1, 2600: 2}
         assert len(data["ultimos_registros"]) == 5  # LIMIT 5
         assert data["ultimos_registros"][0]["id"] == 6

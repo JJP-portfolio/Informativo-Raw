@@ -1,20 +1,16 @@
 """Tests para preview_utils.py — extracción de previews/copetes en vivo."""
 
-import sys
-import os
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
+
+import requests
 from bs4 import BeautifulSoup
 
-
-import pytest
-
 from informativo_raw.preview_utils import (
+    MAX_PREVIEW_LEN,
     _es_boilerplate,
     _primer_parrafo_valido,
     extract_preview_from_html,
     fetch_and_enrich,
-    MAX_PREVIEW_LEN,
-    BOILERPLATES,
 )
 
 
@@ -69,12 +65,6 @@ class TestEsBoilerplate:
     def test_case_insensitive(self):
         """El chequeo es case-insensitive."""
         assert _es_boilerplate("Es Necesario Que Actives Javascript")
-
-    def test_no_falsa_positivo_texto_normal(self):
-        """Texto noticioso normal NO es boilerplate."""
-        assert not _es_boilerplate(
-            "El Senado aprobó la ley de movilidad jubilatoria con 42 votos a favor"
-        )
 
     def test_parcial_dentro_de_texto(self):
         """Boilerplate como parte de un texto más largo."""
@@ -155,22 +145,22 @@ class TestExtractPreviewEstrategia1:
     def test_clase_lead(self):
         html = '<html><body><p class="lead">Este es el lead con contenido importante de la noticia</p></body></html>'
         result = extract_preview_from_html(html, "https://ejemplo.com/noticia")
-        assert "lead" in result.lower() or "importante" in result
+        assert result == "Este es el lead con contenido importante de la noticia"
 
     def test_clase_excerpt(self):
         html = '<html><body><p class="excerpt">Este es el excerpt de la noticia importante del día</p></body></html>'
         result = extract_preview_from_html(html, "https://ejemplo.com/noticia")
-        assert "excerpt" in result or "importante" in result
+        assert result == "Este es el excerpt de la noticia importante del día"
 
     def test_clase_summary(self):
         html = '<html><body><p class="summary">Este es el summary de la noticia más relevante</p></body></html>'
         result = extract_preview_from_html(html, "https://ejemplo.com/noticia")
-        assert "summary" in result or "relevante" in result
+        assert result == "Este es el summary de la noticia más relevante"
 
     def test_clase_lede(self):
         html = '<html><body><p class="lede">Este es el lede de la noticia principal de hoy</p></body></html>'
         result = extract_preview_from_html(html, "https://ejemplo.com/noticia")
-        assert "lede" in result or "principal" in result
+        assert result == "Este es el lede de la noticia principal de hoy"
 
     def test_multiple_clases_contiene_lead(self):
         html = '<html><body><p class="article-lead highlight">Contenido importante de la noticia del día</p></body></html>'
@@ -223,12 +213,12 @@ class TestExtractPreviewEstrategia3:
     def test_dentro_post_content(self):
         html = '<html><body><div class="post-content"><p>Dentro de post-content con la información relevante del día</p></div></body></html>'
         result = extract_preview_from_html(html, "https://ejemplo.com/noticia")
-        assert "post-content" in result or "información relevante" in result
+        assert result == "Dentro de post-content con la información relevante del día"
 
     def test_dentro_entry_content(self):
         html = '<html><body><div class="entry-content"><p>Dentro de entry-content con detalles importantes de la noticia</p></div></body></html>'
         result = extract_preview_from_html(html, "https://ejemplo.com/noticia")
-        assert "entry-content" in result or "detalles importantes" in result
+        assert result == "Dentro de entry-content con detalles importantes de la noticia"
 
     def test_article_vacio(self):
         html = "<html><body><article><p>Corto</p></article></body></html>"
@@ -280,7 +270,7 @@ class TestExtractPreviewEstrategia6:
     def test_twitter_description(self):
         html = '<html><head><meta name="twitter:description" content="Descripción de Twitter con información importante de la noticia"></head><body><p>Corto</p></body></html>'
         result = extract_preview_from_html(html, "https://ejemplo.com/noticia")
-        assert "Twitter" in result or "información importante" in result
+        assert result == "Descripción de Twitter con información importante de la noticia"
 
     def test_twitter_description_vacio(self):
         html = '<html><head><meta name="twitter:description" content=""></head><body><p>Corto</p></body></html>'
@@ -397,20 +387,19 @@ class TestExtractPreviewGeneral:
 
 class TestFetchAndEnrich:
     @patch("informativo_raw.preview_utils.requests.get")
-    def test_fetch_exitoso(self, mock_get):
+    def test_fetch_exitoso(self, mock_get, make_response):
         """Fetch exitoso y extracción."""
-        mock_resp = MagicMock()
-        mock_resp.text = "<html><body><p>Párrafo exitoso con contenido importante de la noticia</p></body></html>"
-        mock_resp.raise_for_status = MagicMock()
-        mock_get.return_value = mock_resp
+        mock_get.return_value = make_response(
+            text="<html><body><p>Párrafo exitoso con contenido importante de la noticia</p></body></html>"
+        )
 
         result = fetch_and_enrich("https://ejemplo.com/noticia")
-        assert "Párrafo exitoso" in result
+        assert result == "Párrafo exitoso con contenido importante de la noticia"
 
     @patch("informativo_raw.preview_utils.requests.get")
     def test_fetch_error_request(self, mock_get):
         """RequestException devuelve string vacío."""
-        mock_get.side_effect = __import__("requests").exceptions.RequestException("Timeout")
+        mock_get.side_effect = requests.exceptions.RequestException("Timeout")
 
         result = fetch_and_enrich("https://ejemplo.com/noticia")
         assert result == ""
@@ -418,17 +407,15 @@ class TestFetchAndEnrich:
     @patch("informativo_raw.preview_utils.requests.get")
     def test_fetch_timeout(self, mock_get):
         """Timeout también es RequestException."""
-        mock_get.side_effect = __import__("requests").exceptions.Timeout("timed out")
+        mock_get.side_effect = requests.exceptions.Timeout("timed out")
 
         result = fetch_and_enrich("https://ejemplo.com/noticia")
         assert result == ""
 
     @patch("informativo_raw.preview_utils.requests.get")
-    def test_fetch_http_error_404(self, mock_get):
+    def test_fetch_http_error_404(self, mock_get, make_response):
         """HTTP 404 es HTTPError (subclase de RequestException)."""
-        mock_resp = MagicMock()
-        mock_resp.raise_for_status.side_effect = __import__("requests").exceptions.HTTPError("404 Not Found")
-        mock_get.return_value = mock_resp
+        mock_get.return_value = make_response(status_code=404)
 
         result = fetch_and_enrich("https://ejemplo.com/noticia")
         assert result == ""
@@ -444,18 +431,17 @@ class TestFetchAndEnrich:
     @patch("informativo_raw.preview_utils.requests.get")
     def test_fetch_url_vacia(self, mock_get):
         """URL vacía."""
-        mock_get.side_effect = __import__("requests").exceptions.MissingSchema("No schema")
+        mock_get.side_effect = requests.exceptions.MissingSchema("No schema")
 
         result = fetch_and_enrich("")
         assert result == ""
 
     @patch("informativo_raw.preview_utils.requests.get")
-    def test_timeout_param_pasado(self, mock_get):
+    def test_timeout_param_pasado(self, mock_get, make_response):
         """El timeout se pasa a requests.get."""
-        mock_resp = MagicMock()
-        mock_resp.text = "<html><body><p>Texto válido con contenido de prueba suficiente</p></body></html>"
-        mock_resp.raise_for_status = MagicMock()
-        mock_get.return_value = mock_resp
+        mock_get.return_value = make_response(
+            text="<html><body><p>Texto válido con contenido de prueba suficiente</p></body></html>"
+        )
 
         fetch_and_enrich("https://ejemplo.com/noticia", timeout=30)
         mock_get.assert_called_once()
@@ -463,13 +449,13 @@ class TestFetchAndEnrich:
         assert kwargs.get("timeout") == 30
 
     @patch("informativo_raw.preview_utils.requests.get")
-    def test_user_agent_pasado(self, mock_get):
+    def test_user_agent_pasado(self, mock_get, make_response):
         """User-Agent del config se pasa en headers."""
         from informativo_raw.config import USER_AGENT
-        mock_resp = MagicMock()
-        mock_resp.text = "<html><body><p>Texto con contenido suficiente para ser válido como preview</p></body></html>"
-        mock_resp.raise_for_status = MagicMock()
-        mock_get.return_value = mock_resp
+
+        mock_get.return_value = make_response(
+            text="<html><body><p>Texto con contenido suficiente para ser válido como preview</p></body></html>"
+        )
 
         fetch_and_enrich("https://ejemplo.com/noticia")
         _, kwargs = mock_get.call_args

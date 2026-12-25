@@ -1,9 +1,5 @@
 """Tests para sources.py — fetch, parse, relevance scoring, source processing."""
 
-import sys
-import os
-
-
 from unittest.mock import patch, MagicMock
 from informativo_raw.publisher.fetch_sources import (
     extract_urls,
@@ -13,12 +9,6 @@ from informativo_raw.publisher.fetch_sources import (
     compute_relevance,
     is_useful,
     process_sources,
-    _clean_soup,
-    _get_article_text,
-    _extract_entities,
-    _extract_numbers,
-    SKIP_DOMAINS,
-    PAYWALL_INDICATORS,
 )
 
 
@@ -127,25 +117,15 @@ class TestFetchPage:
         assert result is None
 
     @patch("requests.get")
-    def test_non_html_content(self, mock_get):
-        """Content-Type no-HTML devuelve None.
-        Nota: fetch_page() actualmente NO filtra por Content-Type,
-        pero debería. Este test documenta el comportamiento esperado."""
-        import requests
-        mock_resp = MagicMock()
-        mock_resp.status_code = 200
-        mock_resp.text = "some content"
-        mock_resp.headers = {"Content-Type": "application/pdf"}
-        mock_resp.__enter__.return_value = mock_resp
-        mock_get.return_value = mock_resp
+    def test_non_html_content(self, mock_get, make_response):
+        """fetch_page() actualmente no filtra por Content-Type y devuelve el texto."""
+        mock_get.return_value = make_response(
+            "some content",
+            headers={"Content-Type": "application/pdf"},
+        )
 
-        # Actualmente fetch_page NO filtra por Content-Type
-        # así que devuelve el texto aunque sea PDF
         result = fetch_page("https://example.com/doc.pdf")
-        # TODO: cuando implementemos filtro, cambiar a assert result is None
-        assert result is not None
-        # Si en el futuro se agrega filtro, descomentar:
-        # fetch_page should ideally check Content-Type
+        assert result == "some content"
 
     def test_empty_url(self):
         """URL vacía devuelve None."""
@@ -158,13 +138,12 @@ class TestFetchPage:
 
 class TestComputeRelevance:
     def test_relevant_source(self):
-        """Fuente con nuevas entidades es relevante."""
+        """Fuente con nuevas entidades y cifras es relevante y útil."""
         source_text = "El CEO de CaleGroup, Augusto Marini, anunció inversiones. La empresa reportó ganancias por $50 millones en el último trimestre."
         thread_text = "Despidos en Blender y reestructuración del canal."
         score = compute_relevance(source_text, thread_text)
-        assert 0.0 <= score <= 1.0
-        # El threshold default es 0.3 — necesitamos entidades + cifras + disimilitud
-        is_useful(source_text, thread_text)  # no assert, solo verificar que corre
+        assert 0.3 < score <= 1.0
+        assert is_useful(source_text, thread_text) is True
 
     def test_identical_source(self):
         """Fuente idéntica al thread no es relevante."""
@@ -219,28 +198,33 @@ class TestParseContent:
 class TestProcessSources:
     @patch("informativo_raw.publisher.fetch_sources.fetch_page")
     @patch("informativo_raw.publisher.fetch_sources.parse_content")
-    @patch("informativo_raw.publisher.fetch_sources.extract_all_urls")
-    def test_process_sources_flow(self, mock_extract, mock_parse, mock_fetch):
-        """Pipeline completo de fuentes externas."""
-        import requests
-        # Simular que hay URLs en el texto
-        mock_extract.return_value = {"https://example.com/article"}
+    def test_process_sources_flow(self, mock_parse, mock_fetch):
+        """Pipeline completo de fuentes externas con URL real en el texto."""
         mock_fetch.return_value = "<html><body>Contenido largo con datos adicionales</body></html>"
         mock_parse.return_value = {
             "title": "Título",
-            "all_text": "Contenido largo con datos adicionales y nombres como Juan Pérez",
+            "all_text": (
+                "El CEO de CaleGroup, Augusto Marini, anunció inversiones por "
+                "$50 millones y confirmó 200 contrataciones en el próximo semestre."
+            ),
             "url": "https://example.com/article",
             "author": "",
             "date": "",
         }
 
-        result = process_sources("Texto del hilo sobre el tema X")
-        assert "sources" in result
-        assert "skipped" in result
+        result = process_sources("Texto del hilo sobre https://example.com/article")
+        mock_fetch.assert_called_once_with("https://example.com/article")
+        mock_parse.assert_called_once()
+        assert len(result["sources"]) == 1
+        assert result["sources"][0]["url"] == "https://example.com/article"
+        assert result["skipped"] == []
 
     @patch("informativo_raw.publisher.fetch_sources.fetch_page", return_value=None)
     def test_all_sources_blocked(self, mock_fetch):
-        """Si todas las fuentes están bloqueadas, no hay sources."""
-        result = process_sources("Texto sin URLs")
-        # Sin URLs, no debería haber sources
-        assert len(result.get("sources", [])) == 0
+        """Si todas las fuentes están bloqueadas, quedan en skipped."""
+        result = process_sources("Ver https://example.com/blocked para más datos")
+        mock_fetch.assert_called_once_with("https://example.com/blocked")
+        assert result["sources"] == []
+        assert result["skipped"] == [
+            {"url": "https://example.com/blocked", "reason": "no se pudo acceder"}
+        ]

@@ -1,8 +1,5 @@
 """Tests para classifier/topic.py — clasificación temática IPTC."""
 
-import sys
-import os
-
 from informativo_raw.classifier.topic import classify_topic, get_all_categories
 
 
@@ -41,7 +38,7 @@ def test_ciencia():
 
 def test_cultura():
     result = classify_topic("Película argentina ganó el Oscar", "")
-    assert result["categoria"] in ("Cultura y Espectáculos", "General")
+    assert result["categoria"] == "Cultura y Espectáculos"
 
 def test_guerra():
     result = classify_topic("Guerra en Ucrania: bombardeos en Kiev", "")

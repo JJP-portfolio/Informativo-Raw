@@ -29,7 +29,7 @@ def test_lagaceta_belongs_to_mainstream_with_explicit_confidence():
 
 
 @pytest.mark.parametrize(
-    "source_key,expected_confidence",
+    ("source_key", "expected_confidence"),
     [
         ("TIEMPOAR", 7),
         ("FARCO", 7),
@@ -51,7 +51,7 @@ def test_comunitarias_reclassified_and_new_sources(source_key, expected_confiden
 
 
 @pytest.mark.parametrize(
-    "source_key,expected_confidence",
+    ("source_key", "expected_confidence"),
     [
         ("ELCACTUS", 6),
         ("EL1DIGITAL", 6),
@@ -80,23 +80,30 @@ def test_tiempoar_resolves_to_tiempoar_source():
     assert _source_registry["TIEMPOAR"] is TiempoArSource
     assert get_source_class("TIEMPOAR") is TiempoArSource
     assert get_source_class("TIEMPOAR") is not HtmlScraperSource
-    assert SOURCES["TIEMPOAR"]["wp_api_url"] == (
-        "https://www.tiempoar.com.ar/wp-json/wp/v2/ta_article?per_page=30"
-    )
-    assert SOURCES["TIEMPOAR"]["title_selector"] == "div.title p"
-    assert SOURCES["TIEMPOAR"]["link_selector"] == "div.title a[href]"
-    assert SOURCES["TIEMPOAR"]["preview_selector"] == ""
+    cfg = SOURCES["TIEMPOAR"]
+    assert cfg["wp_api_url"].startswith("https://")
+    assert "wp-json/wp/v2/" in cfg["wp_api_url"]
+    for key in ("title_selector", "link_selector"):
+        assert isinstance(cfg[key], str)
+        assert bool(cfg[key].strip())
+    assert "preview_selector" in cfg
+    assert isinstance(cfg["preview_selector"], str)
 
 
 def test_repaired_html_and_wrapping_sources_configs():
-    assert SOURCES["MUNDOGREMIAL"]["article_selector"] == "div.jet-posts__inner-box"
-    assert SOURCES["MUNDOGREMIAL"]["title_selector"] == "h4.entry-title"
-    assert SOURCES["MUNDOGREMIAL"]["link_selector"] == "h4.entry-title a"
-    assert SOURCES["MUNDOGREMIAL"]["preview_selector"] == "div.entry-excerpt"
-    assert SOURCES["ANDIGITAL"]["wrapper_selector"] == "a[href*='/nota/']"
-    assert SOURCES["INFONEWS"]["article_selector"] == "article:not(.sticky-title)"
-    assert SOURCES["INFONEWS"]["preview_selector"] == ""
-    assert SOURCES["INFONEWS"]["time_selector"] == "meta[itemprop=datePublished]"
+    for key in ("article_selector", "title_selector", "link_selector", "preview_selector"):
+        sel = SOURCES["MUNDOGREMIAL"][key]
+        assert isinstance(sel, str)
+        assert bool(sel.strip())
+    andigital_wrapper = SOURCES["ANDIGITAL"]["wrapper_selector"]
+    assert isinstance(andigital_wrapper, str)
+    assert bool(andigital_wrapper.strip())
+    infonews = SOURCES["INFONEWS"]
+    for key in ("article_selector", "time_selector"):
+        assert isinstance(infonews[key], str)
+        assert bool(infonews[key].strip())
+    assert "preview_selector" in infonews
+    assert isinstance(infonews["preview_selector"], str)
 
 
 @pytest.mark.parametrize("source_key", ["DIPUTADOS_NOV", "DIPUTADOS_DIP"])

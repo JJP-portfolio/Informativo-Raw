@@ -1,52 +1,42 @@
-import os
-import sys
-
 import pytest
-from bs4 import BeautifulSoup
+
 from informativo_raw.sources.html_scraper import HtmlScraperSource, _decode_response_html
 
 
 class TestFetchHtml:
     """Tests for HtmlScraperSource.fetch_html()."""
 
-    def test_fetch_html_success(self, monkeypatch):
-        class MockResponse:
-            text = "<html><body><h1>OK</h1></body></html>"
+    def test_fetch_html_success(self, monkeypatch, make_response):
+        html = "<html><body><h1>OK</h1></body></html>"
+        monkeypatch.setattr("requests.get", lambda *a, **kw: make_response(html))
+        source = HtmlScraperSource(
+            "TEST", {"url": "http://test.com/news", "article_selector": "div.news-item"}
+        )
+        result = source.fetch_html("http://test.com/news")
+        assert result == html
 
-            def raise_for_status(self):
-                pass
-
+    @pytest.mark.parametrize(
+        ("method", "exc_msg", "expected"),
+        [
+            ("fetch_html", "HTTP Error", None),
+            ("fetch_html", "Timeout", None),
+            ("scrape", "Connection error", []),
+        ],
+    )
+    def test_request_error_returns_fallback(self, monkeypatch, method, exc_msg, expected):
         def mock_get(*args, **kwargs):
-            return MockResponse()
+            raise Exception(exc_msg)
 
         monkeypatch.setattr("requests.get", mock_get)
         source = HtmlScraperSource(
             "TEST", {"url": "http://test.com/news", "article_selector": "div.news-item"}
         )
-        result = source.fetch_html("http://test.com/news")
-        assert result == "<html><body><h1>OK</h1></body></html>"
-
-    def test_fetch_html_http_error(self, monkeypatch):
-        def mock_get(*args, **kwargs):
-            raise Exception("HTTP Error")
-
-        monkeypatch.setattr("requests.get", mock_get)
-        source = HtmlScraperSource(
-            "TEST", {"url": "http://test.com/news", "article_selector": "div.news-item"}
+        result = (
+            source.fetch_html("http://test.com/news")
+            if method == "fetch_html"
+            else source.scrape()
         )
-        result = source.fetch_html("http://test.com/news")
-        assert result is None
-
-    def test_fetch_html_timeout(self, monkeypatch):
-        def mock_get(*args, **kwargs):
-            raise Exception("Timeout")
-
-        monkeypatch.setattr("requests.get", mock_get)
-        source = HtmlScraperSource(
-            "TEST", {"url": "http://test.com/news", "article_selector": "div.news-item"}
-        )
-        result = source.fetch_html("http://test.com/news")
-        assert result is None
+        assert result == expected
 
 
 class TestExtractArticles:
@@ -184,7 +174,7 @@ class TestExtractArticles:
 class TestScrape:
     """Tests for HtmlScraperSource.scrape()."""
 
-    def test_scrape_success(self, monkeypatch):
+    def test_scrape_success(self, monkeypatch, make_response):
         html = """<html><body>
           <div class="news-item">
             <h2><a href="/article1">Title 1</a></h2>
@@ -196,16 +186,7 @@ class TestScrape:
           </div>
         </body></html>"""
 
-        class MockResponse:
-            text = html
-
-            def raise_for_status(self):
-                pass
-
-        def mock_get(*args, **kwargs):
-            return MockResponse()
-
-        monkeypatch.setattr("requests.get", mock_get)
+        monkeypatch.setattr("requests.get", lambda *a, **kw: make_response(html))
 
         source = HtmlScraperSource(
             "TEST", {"url": "http://test.com/news", "article_selector": "div.news-item"}
@@ -220,32 +201,9 @@ class TestScrape:
         assert results[1]["url"] == "http://test.com/article2"
         assert results[1]["source"] == "TEST"
 
-    def test_scrape_fetch_fails(self, monkeypatch):
-        def mock_get(*args, **kwargs):
-            raise Exception("Connection error")
-
-        monkeypatch.setattr("requests.get", mock_get)
-
-        source = HtmlScraperSource(
-            "TEST", {"url": "http://test.com/news", "article_selector": "div.news-item"}
-        )
-        results = source.scrape()
-
-        assert results == []
-
-    def test_scrape_no_valid_articles(self, monkeypatch):
+    def test_scrape_no_valid_articles(self, monkeypatch, make_response):
         html = "<html><body><p>No articles here</p></body></html>"
-
-        class MockResponse:
-            text = html
-
-            def raise_for_status(self):
-                pass
-
-        def mock_get(*args, **kwargs):
-            return MockResponse()
-
-        monkeypatch.setattr("requests.get", mock_get)
+        monkeypatch.setattr("requests.get", lambda *a, **kw: make_response(html))
 
         source = HtmlScraperSource(
             "TEST", {"url": "http://test.com/news", "article_selector": "div.news-item"}
@@ -358,7 +316,7 @@ class TestEdgeCases:
 class TestEncodingDecode:
     """Tests para _decode_response_html() y fix de mojibake UTF-8."""
 
-    def test_decode_utf8_when_content_type_omits_charset(self, monkeypatch):
+    def test_decode_utf8_when_content_type_omits_charset(self, monkeypatch, make_response):
         raw_html = (
             "<html><body>"
             "<div class='jet-posts__inner-box'>"
@@ -370,17 +328,14 @@ class TestEncodingDecode:
             "</body></html>"
         ).encode("utf-8")
 
-        class MojibakeResponse:
-            content = raw_html
-            headers = {"Content-Type": "text/html"}
-            encoding = "ISO-8859-1"
-            apparent_encoding = "utf-8"
-            text = raw_html.decode("iso-8859-1")  # produciría "subiÃ³"
-
-            def raise_for_status(self):
-                pass
-
-        monkeypatch.setattr("requests.get", lambda *a, **kw: MojibakeResponse())
+        resp = make_response(
+            raw_html.decode("iso-8859-1"),
+            content=raw_html,
+            headers={"Content-Type": "text/html"},
+            encoding="ISO-8859-1",
+            apparent_encoding="utf-8",
+        )
+        monkeypatch.setattr("requests.get", lambda *a, **kw: resp)
 
         source = HtmlScraperSource(
             "MUNDOGREMIAL",
@@ -399,27 +354,25 @@ class TestEncodingDecode:
         assert "Ã" not in articles[0]["title"]
         assert articles[0]["preview"] == "Reclamo gremial en toda la región"
 
-    def test_decode_falls_back_to_utf8_when_apparent_encoding_missing(self):
+    def test_decode_falls_back_to_utf8_when_apparent_encoding_missing(self, make_response):
         raw = "<h1>Paro docente en Córdoba y Tucumán</h1>".encode("utf-8")
+        resp = make_response(
+            raw.decode("iso-8859-1"),
+            content=raw,
+            headers={"content-type": "text/html"},
+            encoding="ISO-8859-1",
+            apparent_encoding=None,
+        )
+        assert _decode_response_html(resp) == "<h1>Paro docente en Córdoba y Tucumán</h1>"
 
-        class RespWithoutApparent:
-            content = raw
-            headers = {"content-type": "text/html"}
-            encoding = "ISO-8859-1"
-            apparent_encoding = None
-            text = raw.decode("iso-8859-1")
-
-        assert _decode_response_html(RespWithoutApparent()) == "<h1>Paro docente en Córdoba y Tucumán</h1>"
-
-    def test_decode_respects_explicit_charset_header(self):
+    def test_decode_respects_explicit_charset_header(self, make_response):
         raw = "<h1>Texto explícito</h1>".encode("latin-1")
-
-        class ExplicitCharsetResp:
-            content = raw
-            headers = {"Content-Type": "text/html; charset=ISO-8859-1"}
-            encoding = "ISO-8859-1"
-            apparent_encoding = "utf-8"
-            text = raw.decode("latin-1")
-
-        assert _decode_response_html(ExplicitCharsetResp()) == "<h1>Texto explícito</h1>"
+        resp = make_response(
+            raw.decode("latin-1"),
+            content=raw,
+            headers={"Content-Type": "text/html; charset=ISO-8859-1"},
+            encoding="ISO-8859-1",
+            apparent_encoding="utf-8",
+        )
+        assert _decode_response_html(resp) == "<h1>Texto explícito</h1>"
 

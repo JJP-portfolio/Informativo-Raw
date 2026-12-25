@@ -1,12 +1,10 @@
 """Tests para publish.py — formato, split, validación y git_push."""
 
 import sys
-import os
 from unittest.mock import patch, MagicMock
 
 
 import pytest
-import requests
 
 from informativo_raw.publisher.publish import (
     format_date_es,
@@ -211,7 +209,8 @@ class TestUpdateDocs:
         monkeypatch.setattr(publish_mod, "DOCS_DIR", str(docs_dir))
 
         index_path = publish_mod.update_docs("📰 INFORMATIVORAW\n\n🇦🇷 NACIONALES", "domingo 20/12/2026")
-        html = open(index_path, encoding="utf-8").read()
+        with open(index_path, encoding="utf-8") as f:
+            html = f.read()
         assert "https://github.com/jonathanjavierpietracci/informativo-raw-portfolio" in html
 
     def test_escapa_html(self, tmp_path, monkeypatch):
@@ -224,7 +223,8 @@ class TestUpdateDocs:
             "<script>alert(1)</script>",
             "<script>fecha</script>",
         )
-        html = open(index_path, encoding="utf-8").read()
+        with open(index_path, encoding="utf-8") as f:
+            html = f.read()
         assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
         assert "&lt;script&gt;fecha&lt;/script&gt;" in html
         assert "<script>" not in html
@@ -265,9 +265,9 @@ class TestMainHitlGate:
             patch.object(publish_mod, "update_docs") as mock_docs,
             patch.object(publish_mod, "update_archive_index") as mock_idx,
             patch.object(publish_mod, "git_push") as mock_git,
+            pytest.raises(SystemExit) as exc,
         ):
-            with pytest.raises(SystemExit) as exc:
-                publish_mod.main()
+            publish_mod.main()
 
         assert exc.value.code == 1
         mock_store.authorize_publish.assert_called_once_with(pasquin, "Clima y cierre")

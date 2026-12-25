@@ -1,8 +1,6 @@
 """Tests para bot_webhook.py — endpoint FastAPI para webhook de Telegram."""
 
-import sys
-import os
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock
 
 
 import pytest
@@ -17,7 +15,7 @@ except ImportError:
 # Solo importar bot_webhook si fastapi está disponible (evita ModuleNotFoundError
 # irrecuperable antes de que skipif pueda actuar)
 if HAS_FASTAPI:
-    import informativo_raw.publisher.bot_webhook as bot_webhook  # noqa: F811
+    import informativo_raw.publisher.bot_webhook as bot_webhook
 
 
 @pytest.mark.skipif(not HAS_FASTAPI, reason="fastapi no instalado")
@@ -36,15 +34,15 @@ class TestWebhookApp:
 
 @pytest.mark.skipif(not HAS_FASTAPI, reason="fastapi no instalado")
 class TestTokenLoading:
-    @patch("informativo_raw.publisher.bot_webhook.os.environ.get", return_value=None)
-    def test_load_token_missing_raises(self, mock_get):
+    def test_load_token_missing_raises(self, monkeypatch):
         """Sin TELEGRAM_TOKEN, load_token() lanza RuntimeError."""
+        monkeypatch.delenv("TELEGRAM_TOKEN", raising=False)
         with pytest.raises(RuntimeError, match="TELEGRAM_TOKEN no configurado"):
             bot_webhook.load_token()
 
-    @patch("informativo_raw.publisher.bot_webhook.os.environ.get", return_value="env_token_abc")
-    def test_load_token_from_env(self, mock_environ):
+    def test_load_token_from_env(self, monkeypatch):
         """TELEGRAM_TOKEN env var tiene prioridad."""
+        monkeypatch.setenv("TELEGRAM_TOKEN", "env_token_abc")
         token = bot_webhook.load_token()
         assert token == "env_token_abc"
 

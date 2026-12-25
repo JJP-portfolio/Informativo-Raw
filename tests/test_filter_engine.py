@@ -1,8 +1,5 @@
 """Tests para filter_engine.py — funciones de filtrado y detección."""
 
-import sys
-import os
-
 from informativo_raw.filter_engine import (
     es_farandula,
     es_lifestyle,
@@ -543,23 +540,6 @@ def test_credibility_score_desconocida():
 # detectar_blindspots
 # ══════════════════════════════════════════════════════════════════════════════
 
-def test_detectar_blindspots_alternativa():
-    """Articulo de fuente alternativa sin mainstream → blindspot."""
-    from informativo_raw.filter_engine import detectar_blindspots
-    # Un articulo de ANRED con titulo muy especifico que nadie mas cubre
-    articulos = [{
-        "title": "La Asamblea de Guernes discutio el presupuesto participativo 2026",
-        "preview": "",
-        "source": "ANRED",
-    }]
-    # No deberia fallar y deberia devolver resultados (puede ser 0 si el mainstream casualmente cubre)
-    result = detectar_blindspots(articulos, horas=720)  # ventana grande
-    assert isinstance(result, list)
-    # ANRED es alternativa → debe evaluarse
-    if len(result) == 0:
-        # El mainstream lo cubre, es aceptable
-        pass
-
 def test_detectar_blindspots_no_alternativa():
     """Articulo mainstream no se evalua como blindspot."""
     from informativo_raw.filter_engine import detectar_blindspots
@@ -684,30 +664,20 @@ class TestYamlKeywords:
         assert kws == {}
 
     def test_recargar_keywords(self):
-        """recargar_keywords() resetea cache."""
-        cargar_keywords()  # carga inicial
-        assert recargar_keywords() is not None
-        # Después de recargar, debería poder cargar de nuevo
-        kws = cargar_keywords()
-        assert isinstance(kws, dict)
+        """recargar_keywords() invalida el cache previo y recarga desde disco."""
+        import informativo_raw.filter_engine as filter_engine
+
+        filter_engine._KEYWORDS_CACHE = {"stale": {"keywords": ["centinela_viejo"]}}
+        reloaded = recargar_keywords()
+        assert "stale" not in reloaded
+        assert reloaded is filter_engine._KEYWORDS_CACHE
+        assert cargar_keywords() is reloaded
 
     def test_yaml_keywords_activas_en_filtros(self):
         """Keywords de filter_keywords.yaml participan en es_farandula y es_publinota."""
         recargar_keywords()
         assert es_farandula(_art(title="Lizy Tagliani habló sobre su nuevo programa"))
         assert es_publinota(_art(title="Mercedes Benz presentó su nuevo modelo eléctrico"))
-
-
-
-# ── Tests para penalizar_por_feedback (T3) ─────────────────────────────────
-
-class TestPenalizarFeedback:
-    def test_penalizar_por_url_inexistente(self):
-        """URL que no está en DB → no error."""
-        from informativo_raw.filter_engine import penalizar_por_feedback
-        # No debe lanzar excepción
-        penalizar_por_feedback(url="https://no-existe.com/articulo")
-        # OK si llegó acá
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -845,15 +815,21 @@ class TestNuevosFiltrosEditorial:
 # detectar_blindspots con DB temporal (formato fecha YYYY-MM-DD HH:MM:SS e id)
 # ══════════════════════════════════════════════════════════════════════════════
 
-def test_detectar_blindspots_formato_fecha_y_id(tmp_path, monkeypatch):
+def test_detectar_blindspots_formato_fecha_y_id(tmp_path, monkeypatch, fixed_now):
     import sqlite3
     from datetime import datetime, timedelta
     import informativo_raw.filter_engine as fe
 
+    class _FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fixed_now
+
+    monkeypatch.setattr(fe, "datetime", _FrozenDatetime)
+
     db_file = tmp_path / "test_bs.db"
-    ahora = datetime.now()
-    reciente = (ahora - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
-    vieja = (ahora - timedelta(hours=120)).strftime("%Y-%m-%d %H:%M:%S")
+    reciente = (fixed_now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+    vieja = (fixed_now - timedelta(hours=120)).strftime("%Y-%m-%d %H:%M:%S")
 
     with sqlite3.connect(db_file) as conn:
         conn.execute("""
@@ -1007,7 +983,3 @@ def test_ssot_subconjuntos_tiers_exportados_e_infobae_base_cero():
     assert _base_fuente_score("CLARIN") == 2.0
     assert _base_fuente_score("ANRED") == 16.0
     assert _base_fuente_score("NODAL") == 14.0
-
-
-if __name__ == "__main__":
-    pytest.main([__file__])

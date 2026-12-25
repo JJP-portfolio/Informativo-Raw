@@ -5,14 +5,12 @@ ocr() raisea FileNotFoundError si la imagen no existe, y deja propagar
 excepciones de preprocess().
 """
 
-import sys
 import os
-import tempfile
 import pytest
 
 
 from unittest.mock import patch, MagicMock
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from informativo_raw.publisher.ocr import preprocess, ocr
 
 
@@ -45,7 +43,7 @@ class TestPreprocess:
         """Imagen corrupta propaga excepción de PIL."""
         corrupt = tmp_path / "corrupt.png"
         corrupt.write_bytes(b"not an image")
-        with pytest.raises(Exception):
+        with pytest.raises(UnidentifiedImageError):
             preprocess(str(corrupt))
 
     def test_preprocess_empty_path(self):
@@ -61,20 +59,21 @@ class TestPreprocess:
 class TestOcr:
     def test_ocr_success(self):
         """OCR exitoso devuelve texto (mockea subprocess y preprocess)."""
-        with patch("informativo_raw.publisher.ocr.preprocess", return_value="/tmp/img_processed.png"):
-            with patch("subprocess.run") as mock_run:
-                mock_result = MagicMock()
-                mock_result.returncode = 0
-                mock_result.stderr = ""
-                mock_run.return_value = mock_result
-                with patch("builtins.open", MagicMock()) as mock_file:
-                    mock_file.return_value.__enter__.return_value.read.return_value = "texto extraído\n"
-                    with patch("os.remove"):
-                        with patch("os.path.exists", return_value=True):
-                            with patch("tempfile.mkstemp", return_value=(0, "/tmp/ocr_test")):
-                                with patch("os.close"):
-                                    result = ocr("/fake/path.png")
-            assert result == "texto extraído"
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+        mock_result.stderr = ""
+        with (
+            patch("informativo_raw.publisher.ocr.preprocess", return_value="/tmp/img_processed.png"),
+            patch("subprocess.run", return_value=mock_result),
+            patch("builtins.open", MagicMock()) as mock_file,
+            patch("os.remove"),
+            patch("os.path.exists", return_value=True),
+            patch("tempfile.mkstemp", return_value=(0, "/tmp/ocr_test")),
+            patch("os.close"),
+        ):
+            mock_file.return_value.__enter__.return_value.read.return_value = "texto extraído\n"
+            result = ocr("/fake/path.png")
+        assert result == "texto extraído"
 
     def test_ocr_invalid_path(self):
         """Path inválido raisea FileNotFoundError."""
@@ -88,28 +87,30 @@ class TestOcr:
 
     def test_ocr_raw_mode(self):
         """Modo raw (sin preprocess) intenta tesseract directo."""
-        with patch("subprocess.run") as mock_run:
-            mock_result = MagicMock()
-            mock_result.returncode = 0
-            mock_result.stderr = ""
-            mock_run.return_value = mock_result
-            with patch("os.path.exists", return_value=True):
-                with patch("builtins.open", MagicMock()) as mock_file:
-                    mock_file.return_value.__enter__.return_value.read.return_value = "raw text\n"
-                    with patch("tempfile.mkstemp", return_value=(0, "/tmp/ocr_test")):
-                        with patch("os.close"):
-                            with patch("os.remove"):
-                                result = ocr("/fake/path.png", raw=True)
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+        mock_result.stderr = ""
+        with (
+            patch("subprocess.run", return_value=mock_result),
+            patch("os.path.exists", return_value=True),
+            patch("builtins.open", MagicMock()) as mock_file,
+            patch("tempfile.mkstemp", return_value=(0, "/tmp/ocr_test")),
+            patch("os.close"),
+            patch("os.remove"),
+        ):
+            mock_file.return_value.__enter__.return_value.read.return_value = "raw text\n"
+            result = ocr("/fake/path.png", raw=True)
         assert result == "raw text"
 
     def test_ocr_tesseract_not_found(self):
         """Si tesseract no está instalado, propaga FileNotFoundError."""
-        with patch("os.path.exists", return_value=True):
-            with patch("tempfile.mkstemp", return_value=(0, "/tmp/ocr_test")):
-                with patch("os.close"):
-                    with patch("builtins.open", MagicMock()):
-                        with patch("os.remove"):
-                            with patch("informativo_raw.publisher.ocr.preprocess", return_value="/fake/path.png"):
-                                with patch("subprocess.run", side_effect=FileNotFoundError("tesseract not found")):
-                                    with pytest.raises(FileNotFoundError):
-                                        ocr("/fake/path.png", raw=True)
+        with (
+            patch("os.path.exists", return_value=True),
+            patch("tempfile.mkstemp", return_value=(0, "/tmp/ocr_test")),
+            patch("os.close"),
+            patch("builtins.open", MagicMock()),
+            patch("os.remove"),
+            patch("subprocess.run", side_effect=FileNotFoundError("tesseract not found")),
+            pytest.raises(FileNotFoundError),
+        ):
+            ocr("/fake/path.png", raw=True)

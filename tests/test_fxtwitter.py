@@ -1,9 +1,5 @@
 """Tests para fxtwitter.py — cliente API, cache intra-sesión y retry."""
 
-import json
-import sys
-import os
-import time
 from unittest.mock import patch, MagicMock
 
 
@@ -49,16 +45,20 @@ class TestCache:
         """Key inexistente devuelve None."""
         assert _cache_get("no-existe") is None
 
-    def test_cache_expira(self):
+    def test_cache_expira(self, monkeypatch):
         """Entrada expirada devuelve None."""
-        _tweet_cache["expired"] = (time.time() - CACHE_TTL - 10, {"data": "old"})
+        now = 1000.0
+        monkeypatch.setattr("informativo_raw.publisher.fxtwitter.time.time", lambda: now)
+        _tweet_cache["expired"] = (now - CACHE_TTL - 10, {"data": "old"})
         result = _cache_get("expired")
         assert result is None
         assert "expired" not in _tweet_cache
 
-    def test_cache_no_expira(self):
+    def test_cache_no_expira(self, monkeypatch):
         """Entrada dentro del TTL devuelve datos."""
-        _tweet_cache["fresh"] = (time.time() - 10, {"data": "new"})  # 10s old < 300s
+        now = 1000.0
+        monkeypatch.setattr("informativo_raw.publisher.fxtwitter.time.time", lambda: now)
+        _tweet_cache["fresh"] = (now - 10, {"data": "new"})  # 10s old < 300s
         result = _cache_get("fresh")
         assert result == {"data": "new"}
 

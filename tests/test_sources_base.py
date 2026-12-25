@@ -1,9 +1,5 @@
 """Tests para sources/base.py — registro, backoff y clase base."""
 
-import sys
-import os
-
-import time
 import pytest
 
 from informativo_raw.sources.base import (
@@ -59,7 +55,7 @@ def cleanup():
 @pytest.fixture
 def fake_time(monkeypatch):
     """Controla time.time() para tests que necesitan precisión temporal.
-    
+
     Devuelve una lista mutable [t] para poder avanzar el reloj.
     """
     t = [1000.0]
@@ -78,17 +74,17 @@ class TestBackoff:
         """Fuente nueva sin fallos → get_backoff_wait devuelve 0."""
         assert get_backoff_wait("fuente_nueva") == 0
 
-    def test_backoff_after_threshold_failures(self):
+    def test_backoff_after_threshold_failures(self, fake_time):
         """Después de BACKOFF_THRESHOLD fallos consecutivos, backoff_until > now."""
         for _ in range(BACKOFF_THRESHOLD):
             record_scrape_failure("test_umbral")
         state = _backoff_state["test_umbral"]
-        assert state["backoff_until"] > time.time()
+        assert state["backoff_until"] > fake_time[0]
         assert get_backoff_wait("test_umbral") > 0
 
     def test_backoff_exponential(self, fake_time):
         """El wait se duplica con cada fallo extra sobre el threshold."""
-        for i in range(BACKOFF_THRESHOLD):
+        for _i in range(BACKOFF_THRESHOLD):
             record_scrape_failure("test_exp")
         # 3 fallos: excess=0, wait = 60 * 2^0 = 60
         wait_3 = get_backoff_wait("test_exp")
@@ -126,7 +122,7 @@ class TestBackoff:
         assert _backoff_state["test_reset"]["failures"] == 0
         assert _backoff_state["test_reset"]["backoff_until"] == 0
 
-    def test_get_backoff_status_shows_only_failing(self):
+    def test_get_backoff_status_shows_only_failing(self, fake_time):
         """get_backoff_status() solo muestra fuentes con fallos > 0."""
         record_scrape_failure("failing_a")
         record_scrape_failure("failing_a")

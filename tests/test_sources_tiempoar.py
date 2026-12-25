@@ -1,5 +1,7 @@
 """Tests para sources/tiempoar.py — TiempoArSource (WP REST API + fallback HTML)."""
 
+import pytest
+
 from informativo_raw.sources.tiempoar import (
     TiempoArSource,
     _clean_html_text,
@@ -147,7 +149,13 @@ class TestTiempoArWpApi:
         )
         assert articles[0]["preview"] == ""
 
-    def test_fallback_to_html_on_api_non_200_and_empty_list(self, monkeypatch):
+    @pytest.mark.parametrize(
+        ("api_status", "api_payload"),
+        [(503, []), (200, [])],
+    )
+    def test_fallback_to_html_on_api_non_200_and_empty_list(
+        self, monkeypatch, make_response, api_status, api_payload
+    ):
         sample_html = """<html><body>
           <div class="article-preview">
             <h4>Volanta que jamás debe ser título</h4>
@@ -159,33 +167,19 @@ class TestTiempoArWpApi:
           </div>
         </body></html>"""
 
-        for api_status, api_payload in [(503, []), (200, [])]:
-            class ApiResponse:
-                status_code = api_status
+        api_resp = make_response(json_data=api_payload, status_code=api_status)
+        html_resp = make_response(sample_html, status_code=200)
 
-                def raise_for_status(self):
-                    pass
+        def mock_get(url, headers=None, timeout=None):
+            if "wp-json" in url:
+                return api_resp
+            return html_resp
 
-                def json(self):
-                    return api_payload
+        monkeypatch.setattr("requests.get", mock_get)
 
-            class HtmlResponse:
-                status_code = 200
-                text = sample_html
+        source = TiempoArSource("TIEMPOAR", self._config())
+        articles = source.scrape()
 
-                def raise_for_status(self):
-                    pass
-
-            def mock_get(url, headers=None, timeout=None):
-                if "wp-json" in url:
-                    return ApiResponse()
-                return HtmlResponse()
-
-            monkeypatch.setattr("requests.get", mock_get)
-
-            source = TiempoArSource("TIEMPOAR", self._config())
-            articles = source.scrape()
-
-            assert len(articles) == 1
-            assert articles[0]["title"] == "Título real de la nota desde portada HTML"
-            assert articles[0]["preview"] == ""
+        assert len(articles) == 1
+        assert articles[0]["title"] == "Título real de la nota desde portada HTML"
+        assert articles[0]["preview"] == ""

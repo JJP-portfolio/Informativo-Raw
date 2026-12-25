@@ -1,9 +1,5 @@
 """Tests para analisis.py — funciones de análisis de texto MEPT."""
 
-import sys
-import os
-
-
 from informativo_raw.publisher.analisis import (
     get_all_text,
     detect_topic,
@@ -48,7 +44,7 @@ class TestDetectOrgs:
     def test_detects_camelcase(self):
         """Detecta organizaciones CamelCase."""
         orgs = detect_orgs("CaleGroup compite con OpenAI")
-        assert "CaleGroup" in orgs or "OpenAI" in orgs
+        assert "CaleGroup" in orgs
 
     def test_skips_common_words(self):
         """Salta palabras comunes como LinkedIn."""

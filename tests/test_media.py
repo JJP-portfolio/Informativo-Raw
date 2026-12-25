@@ -1,10 +1,8 @@
 """Tests para media.py — OCR, whisper, linked tweets, multimedia processing."""
 
-import sys
 import os
-import json
 import tempfile
-from unittest.mock import patch, MagicMock, mock_open
+from unittest.mock import patch, MagicMock
 
 import pytest
 
@@ -14,13 +12,10 @@ from informativo_raw.publisher.media import (
     ocr_image,
     process_tweet_images,
     process_video,
-    process_audio,
     process_linked_tweet,
     process_linked_tweets,
     process_thread_media,
     _extract_video_url_from_tweet,
-    YT_DLP_CMD,
-    FFMPEG_CMD,
 )
 
 
@@ -30,7 +25,6 @@ def _clear_fxtwitter_cache():
     """Limpia el cache de fxtwitter antes de cada test."""
     import informativo_raw.publisher.fxtwitter as fxtwitter
     fxtwitter._tweet_cache.clear()
-    yield
 
 
 # ══════════════════════════════════════════════════════════
@@ -117,7 +111,7 @@ class TestOcrImage:
 
     def test_ocr_image_failure(self):
         """Falla de OCR devuelve None."""
-        with patch("informativo_raw.publisher.media.ocr", return_value=None):
+        with patch("informativo_raw.publisher.media.ocr", side_effect=RuntimeError("boom")):
             result = ocr_image("/fake/path.jpg")
         assert result is None
 
@@ -136,12 +130,14 @@ class TestProcessTweetImages:
         def fake_download(url):
             return f"/tmp/{url.split('/')[-1]}"
 
-        with patch("informativo_raw.publisher.media.download_image", side_effect=fake_download):
-            with patch("informativo_raw.publisher.media.ocr_image", side_effect=["texto1", "texto2"]):
-                result = process_tweet_images([
-                    "https://example.com/img1.jpg",
-                    "https://example.com/img2.jpg",
-                ])
+        with (
+            patch("informativo_raw.publisher.media.download_image", side_effect=fake_download),
+            patch("informativo_raw.publisher.media.ocr_image", side_effect=["texto1", "texto2"]),
+        ):
+            result = process_tweet_images([
+                "https://example.com/img1.jpg",
+                "https://example.com/img2.jpg",
+            ])
         assert result is not None
         assert "texto1" in result
         assert "texto2" in result
@@ -164,10 +160,12 @@ class TestProcessTweetImages:
 class TestProcessVideo:
     def test_process_video_success(self):
         """Pipeline video → audio → whisper exitoso."""
-        with patch("informativo_raw.publisher.media.download_video", return_value="/tmp/video.mp4"):
-            with patch("informativo_raw.publisher.media.extract_audio", return_value="/tmp/audio.wav"):
-                with patch("informativo_raw.publisher.media.transcribe_audio", return_value="transcripción del video"):
-                    result = process_video("https://example.com/video.mp4")
+        with (
+            patch("informativo_raw.publisher.media.download_video", return_value="/tmp/video.mp4"),
+            patch("informativo_raw.publisher.media.extract_audio", return_value="/tmp/audio.wav"),
+            patch("informativo_raw.publisher.media.transcribe_audio", return_value="transcripción del video"),
+        ):
+            result = process_video("https://example.com/video.mp4")
 
         assert result == "transcripción del video"
 
@@ -199,44 +197,6 @@ class TestProcessVideo:
         monkeypatch.setattr(tempfile, "mkdtemp", lambda prefix="": str(work))
         with patch("subprocess.run", side_effect=Exception("error")):
             result = process_video("https://example.com/video.mp4")
-        assert result is None
-
-
-# ══════════════════════════════════════════════════════════
-#  fxtwitter.fetch_tweet (compartido)
-# ══════════════════════════════════════════════════════════
-
-class TestApiGet:
-    def test_api_get_success(self):
-        """API responde con JSON válido."""
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = json.dumps({"code": 200, "status": {}}).encode()
-        mock_resp.__enter__.return_value = mock_resp
-
-        with patch("informativo_raw.publisher.fxtwitter.time.sleep"), \
-             patch("urllib.request.urlopen", return_value=mock_resp):
-            from informativo_raw.publisher.fxtwitter import fetch_tweet
-            result = fetch_tweet("123")
-        assert result == {"code": 200, "status": {}}
-
-    def test_api_get_failure(self):
-        """Error de conexión devuelve None."""
-        with patch("informativo_raw.publisher.fxtwitter.time.sleep"), \
-             patch("urllib.request.urlopen", side_effect=Exception("timeout")):
-            from informativo_raw.publisher.fxtwitter import fetch_tweet
-            result = fetch_tweet("123")
-        assert result is None
-
-    def test_api_get_invalid_json(self):
-        """Respuesta no-JSON devuelve None."""
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = b"not json"
-        mock_resp.__enter__.return_value = mock_resp
-
-        with patch("informativo_raw.publisher.fxtwitter.time.sleep"), \
-             patch("urllib.request.urlopen", return_value=mock_resp):
-            from informativo_raw.publisher.fxtwitter import fetch_tweet
-            result = fetch_tweet("123")
         assert result is None
 
 
@@ -373,8 +333,7 @@ class TestProcessLinkedTweets:
 
 class TestProcessThreadMedia:
     @patch("informativo_raw.publisher.media.process_tweet_images", return_value="ocr text")
-    @patch("informativo_raw.publisher.media.download_image", return_value="/tmp/img.jpg")
-    def test_with_images(self, mock_dl, mock_ocr):
+    def test_with_images(self, mock_ocr):
         """Thread con imágenes se procesa."""
         thread = [
             _mock_tweet(id="1", images=["https://pbs.twimg.com/img1.jpg"]),

@@ -11,14 +11,21 @@ Cubre los 6 CommandHandler/MessageHandler:
 Usa MagicMock para todo (no requiere python-telegram-bot instalado).
 """
 
-import os
-import sys
-from unittest.mock import patch, MagicMock, AsyncMock, mock_open
+from unittest.mock import patch, MagicMock, AsyncMock
 
 import pytest
 
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+def _isolate_admin_files(tmp_path, monkeypatch):
+    """Aísla ADMIN_FILE y STALE_SENTINEL_FILE en tmp_path."""
+    import informativo_raw.publisher.bot_suscripciones as bs
+
+    monkeypatch.setattr(bs, "ADMIN_FILE", str(tmp_path / "admin_chat_id.txt"))
+    monkeypatch.setattr(bs, "STALE_SENTINEL_FILE", str(tmp_path / "admin_chat_id.txt.stale"))
 
 # ── Helpers para construir mocks de Update/Context ────────────────────────
 
@@ -239,14 +246,8 @@ class TestRecibirComprobante:
     @patch("informativo_raw.publisher.bot_suscripciones.register_attempt")
     @patch("informativo_raw.publisher.bot_suscripciones.guardar_suscriptor", return_value=42)
     @patch("informativo_raw.publisher.bot_suscripciones.load_admin_chat_id", return_value=888)
-    @patch("os.path.exists", return_value=True)
-    @patch("os.remove")
-    @patch("builtins.open", new_callable=mock_open, read_data=b"fake")
     async def test_comprobante_photo(
         self,
-        mock_builtins_open,
-        mock_remove,
-        mock_exists,
         mock_load_admin,
         mock_guardar,
         mock_register,
@@ -257,19 +258,35 @@ class TestRecibirComprobante:
     ):
         """Usuario manda foto del comprobante → guarda, notifica admin."""
         import informativo_raw.publisher.bot_suscripciones as bs
-        monkeypatch.setattr(bs, "STALE_SENTINEL_FILE", str(tmp_path / "test_stale"))
-        from informativo_raw.publisher.bot_suscripciones import recibir_comprobante
+
+        comp_dir = tmp_path / "comprobantes"
+        comp_dir.mkdir()
+        monkeypatch.setattr(bs, "COMPROBANTES_DIR", str(comp_dir))
 
         update = _make_update(photo=True, user_id=111)
+
+        async def _fake_download(dest_path):
+            with open(dest_path, "wb") as f:
+                f.write(b"fake-jpeg-bytes")
+
+        update.message.photo[-1].get_file.return_value.download_to_drive.side_effect = _fake_download
         context = _make_context()
         context.user_data = {"email": "usr@ejemplo.com"}
-        await recibir_comprobante(update, context)
+        await bs.recibir_comprobante(update, context)
 
         mock_guardar.assert_called_once()
+        saved_path = mock_guardar.call_args.args[3]
+        assert saved_path.startswith(str(comp_dir))
         update.message.reply_text.assert_awaited_once()
         reply = update.message.reply_text.call_args[0][0]
         assert "Recibimos" in reply
         context.bot.send_photo.assert_awaited_once()
+        photo_kwargs = context.bot.send_photo.call_args.kwargs
+        assert photo_kwargs["chat_id"] == 888
+        try:
+            assert photo_kwargs["photo"].read() == b"fake-jpeg-bytes"
+        finally:
+            photo_kwargs["photo"].close()
 
 
 class TestActivar:
@@ -294,10 +311,16 @@ class TestActivar:
         context.args = ["1"]
         await activar(update, context)
 
-        mock_activar.assert_called_once()
+        mock_actualizar.assert_called_once_with(1, 2600)
+        mock_activar.assert_called_once_with(1)
+        context.bot.send_message.assert_awaited_once()
+        send_kwargs = context.bot.send_message.call_args.kwargs
+        assert send_kwargs["chat_id"] == 111
+        assert "activada" in send_kwargs["text"].lower()
         update.message.reply_text.assert_awaited_once()
         reply = update.message.reply_text.call_args[0][0]
         assert "activado" in reply.lower()
+        assert "$2600" in reply
 
     @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=True)
     @patch("informativo_raw.publisher.bot_suscripciones.activar_suscriptor")
@@ -314,6 +337,12 @@ class TestActivar:
         context.args = ["1", "1500"]
         await activar(update, context)
 
+        mock_actualizar.assert_called_once_with(1, 1500)
+        mock_activar.assert_called_once_with(1)
+        context.bot.send_message.assert_awaited_once()
+        send_kwargs = context.bot.send_message.call_args.kwargs
+        assert send_kwargs["chat_id"] == 111
+        assert "activada" in send_kwargs["text"].lower()
         update.message.reply_text.assert_awaited_once()
         reply = update.message.reply_text.call_args[0][0]
         assert "1500" in reply
@@ -354,9 +383,17 @@ class TestRechazar:
         context.args = ["1", "100"]
         await rechazar(update, context)
 
+        mock_actualizar.assert_called_once_with(1, 100)
         mock_rechazar.assert_called_once_with(1)
+        mock_msg.assert_called_once_with(1)
+        context.bot.send_message.assert_awaited_once_with(
+            chat_id=111,
+            text="Mensaje de rechazo",
+        )
         update.message.reply_text.assert_awaited_once()
-        assert mock_msg.call_args[0][0] == 1
+        reply = update.message.reply_text.call_args[0][0]
+        assert "rechazado" in reply.lower()
+        assert "$100" in reply
 
     @patch("informativo_raw.publisher.bot_suscripciones.is_admin", return_value=False)
     async def test_no_admin(self, mock_is_admin):
@@ -374,7 +411,7 @@ class TestRechazar:
 
 class TestListar:
     """Tests para listar() — /listar command.
-    
+
     Nota: listar() usa sqlite3.connect() directamente, no un helper.
     Mockeamos la conexion.
     """

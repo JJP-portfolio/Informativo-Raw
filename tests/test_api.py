@@ -11,16 +11,15 @@ Covers:
 """
 
 import json
-import os
-import sqlite3
-import sys
-import pytest
-from unittest.mock import patch, MagicMock
+from datetime import datetime
+from unittest.mock import MagicMock
 
+import pytest
 from fastapi.testclient import TestClient
+
+import informativo_raw.api as api_module
 from informativo_raw.api import app
-from informativo_raw.config import DB_PATH
-from informativo_raw.storage.sqlite_store import SqliteStore # Needed for mocking
+from informativo_raw.storage.sqlite_store import SqliteStore  # Needed for mocking
 
 
 # --- Mocking Setup ---
@@ -60,7 +59,7 @@ def mock_sqlite_store(monkeypatch):
     mock_store_instance.get_articles.return_value = mock_articles
     mock_store_instance.count.return_value = len(mock_articles)
     mock_store_instance.get_articles_by_ids.side_effect = lambda ids, fields: [a for a in mock_articles if a["id"] in ids]
-    
+
     FIELD_SETS = {
         "minimal": {"id", "source", "title", "scraped_at"},
         "standard": {"id", "source", "title", "preview", "category", "published_at", "scraped_at"},
@@ -91,12 +90,11 @@ def mock_sqlite_store(monkeypatch):
     mock_store_instance.get_articles.side_effect = custom_get_articles
     mock_store_instance.count.side_effect = lambda source: len([a for a in mock_articles if source is None or a["source"] == source])
 
-    import informativo_raw.api as api_module
     monkeypatch.setattr(
         'informativo_raw.api.SqliteStore',
         MagicMock(return_value=mock_store_instance),
     )
-    api_module.store = mock_store_instance
+    monkeypatch.setattr(api_module, "store", mock_store_instance)
     return mock_store_instance
 
 
@@ -188,22 +186,13 @@ class TestGetArticleEndpoint:
 
 
 class TestListSourcesEndpoint:
-    def test_list_sources_returns_data(self, mock_sqlite_store, monkeypatch):
-        # Mock sqlite3 connection and cursor for get_articles call within list_sources
-        # Note: list_sources directly uses sqlite3, not SqliteStore instance methods
-        mock_conn = MagicMock()
-        mock_conn.__enter__.return_value = mock_conn  # with statement devuelve el mismo mock
-        mock_cursor = MagicMock()
-        mock_conn.execute.return_value = mock_cursor
-        mock_conn.row_factory = sqlite3.Row
+    def test_list_sources_returns_data(self, temp_store, make_article, monkeypatch):
+        monkeypatch.setattr(api_module, "store", temp_store)
+        monkeypatch.setattr(api_module, "DB_PATH", temp_store.db_path)
 
-        # Simulating rows returned by query — usar dicts porque row.keys() y row[k] funciona con dicts
-        mock_cursor.fetchall.return_value = [
-            {'source': 'NA', 'count': 100, 'last': '2023-01-01 10:05:00'},
-            {'source': 'AP', 'count': 50, 'last': '2023-01-01 10:05:00'},
-        ]
-
-        monkeypatch.setattr("sqlite3.connect", lambda db: mock_conn)
+        temp_store.save_article(make_article(source="NA", url="https://ejemplo.test/na-1"))
+        temp_store.save_article(make_article(source="NA", url="https://ejemplo.test/na-2"))
+        temp_store.save_article(make_article(source="AP", url="https://ejemplo.test/ap-1"))
 
         client = TestClient(app)
         response = client.get("/api/v1/sources")
@@ -212,57 +201,37 @@ class TestListSourcesEndpoint:
         assert data["total"] == 2
         assert len(data["sources"]) == 2
         assert data["sources"][0]["source"] == "NA"
-        assert data["sources"][0]["count"] == 100
-        assert data["sources"][0]["last"] == "2023-01-01 10:05:00"
+        assert data["sources"][0]["count"] == 2
+        assert data["sources"][0]["last"] == temp_store.last_scrape_time("NA")
+        datetime.fromisoformat(data["sources"][0]["last"])
         assert data["sources"][1]["source"] == "AP"
+        assert data["sources"][1]["count"] == 1
+        assert data["sources"][1]["last"] == temp_store.last_scrape_time("AP")
 
 
 class TestGetStatsEndpoint:
-    def test_get_stats_returns_data(self, mock_sqlite_store, monkeypatch):
-        # Mock sqlite3.connect y cursor para las queries de get_stats
-        mock_conn = MagicMock()
-        mock_conn.__enter__.return_value = mock_conn  # with statement devuelve el mismo mock
+    def test_get_stats_returns_data(self, temp_store, make_article, monkeypatch):
+        monkeypatch.setattr(api_module, "store", temp_store)
+        monkeypatch.setattr(api_module, "DB_PATH", temp_store.db_path)
 
-        # Cada execute() devuelve un mock con fetchone() que retorna una tupla
-        def _make_fetchable(val):
-            m = MagicMock()
-            m.fetchone.return_value = (val,)
-            return m
-
-        mock_conn.execute.side_effect = [
-            _make_fetchable(41026),  # total articles
-            _make_fetchable(35000),  # with_preview
-            _make_fetchable(40000),  # with_classification
-            _make_fetchable(50),     # source_count
-        ]
-        monkeypatch.setattr("sqlite3.connect", lambda db: mock_conn)
+        long_preview = "Resumen informativo suficientemente largo para superar los cincuenta caracteres."
+        temp_store.save_article(
+            make_article(source="NA", url="https://ejemplo.test/stats-1", preview=long_preview)
+        )
+        temp_store.save_article(
+            make_article(source="NA", url="https://ejemplo.test/stats-2", preview="corto")
+        )
+        temp_store.save_article(
+            make_article(source="AP", url="https://ejemplo.test/stats-3", preview=long_preview)
+        )
+        temp_store.update_classification(1, {"geo": "AR", "topic": "POL"})
 
         client = TestClient(app)
         response = client.get("/api/v1/stats")
         assert response.status_code == 200
         data = response.json()
-        assert data["total_articles"] == 41026
-        assert data["with_preview"] == 35000
-        assert data["with_classification"] == 40000
-        assert data["sources"] == 50
-        assert data["coverage_pct"] == pytest.approx(85.3)
-
-
-class TestErrorHandling:
-    def test_list_articles_unknown_params_ignored_by_api(self, mock_sqlite_store):
-        """Parámetros no soportados son ignorados (API no tiene validación de 'group')."""
-        client = TestClient(app)
-        response = client.get("/api/v1/articles?group=invalid_group")
-        assert response.status_code == 200  # FastAPI ignora params desconocidos
-
-    def test_list_articles_invalid_fields(self, mock_sqlite_store):
-        client = TestClient(app)
-        response = client.get("/api/v1/articles?fields=bogus")
-        assert response.status_code == 200 # FastAPI defaults to 'standard' for invalid enum values
-        data = response.json()
-        assert data["fields"] == "standard"
-        mock_sqlite_store.get_articles.assert_called_once_with(source=None, limit=20, offset=0, fields='standard')
-
-
-if __name__ == "__main__":
-    pytest.main([__file__])
+        assert data["total_articles"] == 3
+        assert data["with_preview"] == 2
+        assert data["with_classification"] == 1
+        assert data["sources"] == 2
+        assert data["coverage_pct"] == pytest.approx(66.7)

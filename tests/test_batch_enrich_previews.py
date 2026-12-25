@@ -1,10 +1,7 @@
 """Tests para batch_enrich_previews.py — enriquecimiento batch de previews."""
-import json
-import os
-import sys
 
-from unittest.mock import patch, MagicMock
-import pytest
+import sqlite3
+from unittest.mock import MagicMock, patch
 
 
 class TestEnrichByFetch:
@@ -111,7 +108,7 @@ class TestEnrichByFetch:
 
         mock_conn = MagicMock()
         mock_conn.__enter__.return_value = mock_conn
-        mock_conn.cursor.side_effect = __import__('sqlite3').Error("Disk full")
+        mock_conn.cursor.side_effect = sqlite3.Error("Disk full")
         mock_connect.return_value = mock_conn
 
         # La excepción se captura dentro de enrich_by_fetch y retorna dict con False
@@ -167,15 +164,15 @@ class TestMain:
             from informativo_raw.batch_enrich_previews import main
             main()
 
-        # Verificar que se consultó la BD
-        assert mock_cursor.execute.called
+        mock_procesar.assert_called_once()
+        assert mock_procesar.call_args.args[0] == [1, 2]
+        assert mock_procesar.call_args.kwargs["dry_run"] is True
 
     @patch("informativo_raw.batch_enrich_previews.procesar_articulos", return_value={1: True, 2: True})
+    @patch("informativo_raw.batch_enrich_previews.enrich_by_fetch")
     @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
-    def test_cross_source_only(self, mock_connect, mock_procesar):
+    def test_cross_source_only(self, mock_connect, mock_fetch, mock_procesar):
         """--cross-source-only salta la fase de fetch."""
-        from informativo_raw.batch_enrich_previews import enrich_by_fetch
-
         mock_conn = MagicMock()
         mock_conn.__enter__.return_value = mock_conn
         mock_cursor = MagicMock()
@@ -189,6 +186,7 @@ class TestMain:
             main()
 
         mock_procesar.assert_called_once()
+        mock_fetch.assert_not_called()
 
     @patch("informativo_raw.batch_enrich_previews.procesar_articulos", return_value={})
     @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
@@ -293,7 +291,6 @@ class TestConnectionClosing:
 
     @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
     def test_enrich_by_fetch_error_cierra_conexion(self, mock_connect):
-        import sqlite3
         from informativo_raw.batch_enrich_previews import enrich_by_fetch
 
         mock_conn = MagicMock()
@@ -321,7 +318,6 @@ class TestConnectionClosing:
 
     @patch("informativo_raw.sources.preview_matcher.sqlite3.connect")
     def test_procesar_articulos_error_cierra_conexion(self, mock_connect):
-        import sqlite3
         from informativo_raw.sources.preview_matcher import procesar_articulos
 
         mock_conn = MagicMock()

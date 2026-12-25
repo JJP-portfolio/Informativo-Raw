@@ -1,73 +1,70 @@
 """Tests para config.py — configuración global, GPU detection, rutas."""
 
-import sys
+import importlib
 import os
-from unittest.mock import patch, MagicMock
-
+import subprocess
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 
+@pytest.fixture
+def config_mod():
+    """Entrega informativo_raw.config restaurando atributos mutados por reload."""
+    import informativo_raw.config as config
+
+    orig_has_gpu = config._HAS_GPU
+    orig_whisper = config.WHISPER_MODEL
+    yield config
+    config._HAS_GPU = orig_has_gpu
+    config.WHISPER_MODEL = orig_whisper
+
+
 class TestGpuDetection:
     @patch("subprocess.run")
-    def test_gpu_presente(self, mock_run):
+    def test_gpu_presente(self, mock_run, config_mod):
         """nvidia-smi exitoso → _HAS_GPU = True."""
         mock_run.return_value = MagicMock(returncode=0)
-        # Recargar config para que corra _detect_gpu
-        import importlib
-        import informativo_raw.config as config
-        importlib.reload(config)
-        assert config._HAS_GPU is True
+        importlib.reload(config_mod)
+        assert config_mod._HAS_GPU is True
 
     @patch("subprocess.run")
-    def test_gpu_ausente(self, mock_run):
+    def test_gpu_ausente(self, mock_run, config_mod):
         """nvidia-smi falla → _HAS_GPU = False."""
         mock_run.side_effect = FileNotFoundError("nvidia-smi not found")
-        import importlib
-        import informativo_raw.config as config
-        importlib.reload(config)
-        assert config._HAS_GPU is False
+        importlib.reload(config_mod)
+        assert config_mod._HAS_GPU is False
 
     @patch("subprocess.run")
-    def test_gpu_timeout(self, mock_run):
+    def test_gpu_timeout(self, mock_run, config_mod):
         """nvidia-smi timeout → _HAS_GPU = False."""
-        import subprocess
         mock_run.side_effect = subprocess.TimeoutExpired(cmd="nvidia-smi", timeout=5)
-        import importlib
-        import informativo_raw.config as config
-        importlib.reload(config)
-        assert config._HAS_GPU is False
+        importlib.reload(config_mod)
+        assert config_mod._HAS_GPU is False
 
 
 class TestWhisperModel:
     @patch("subprocess.run")
-    def test_gpu_turbo(self, mock_run):
+    def test_gpu_turbo(self, mock_run, monkeypatch, config_mod):
         """Con GPU, WHISPER_MODEL = 'turbo'."""
+        monkeypatch.delenv("WHISPER_MODEL", raising=False)
         mock_run.return_value = MagicMock(returncode=0)
-        import importlib
-        import informativo_raw.config as config
-        importlib.reload(config)
-        # Puede estar override por env var
-        if "WHISPER_MODEL" not in os.environ:
-            assert config.WHISPER_MODEL == "turbo"
+        importlib.reload(config_mod)
+        assert config_mod.WHISPER_MODEL == "turbo"
 
     @patch("subprocess.run")
-    def test_no_gpu_tiny(self, mock_run):
+    def test_no_gpu_tiny(self, mock_run, monkeypatch, config_mod):
         """Sin GPU, WHISPER_MODEL = 'tiny'."""
+        monkeypatch.delenv("WHISPER_MODEL", raising=False)
         mock_run.side_effect = FileNotFoundError("nvidia-smi not found")
-        import importlib
-        import informativo_raw.config as config
-        importlib.reload(config)
-        if "WHISPER_MODEL" not in os.environ:
-            assert config.WHISPER_MODEL == "tiny"
+        importlib.reload(config_mod)
+        assert config_mod.WHISPER_MODEL == "tiny"
 
-    @patch.dict(os.environ, {"WHISPER_MODEL": "medium"}, clear=False)
-    def test_env_override(self):
+    def test_env_override(self, monkeypatch, config_mod):
         """Variable de entorno WHISPER_MODEL tiene prioridad."""
-        import importlib
-        import informativo_raw.config as config
-        importlib.reload(config)
-        assert config.WHISPER_MODEL == "medium"
+        monkeypatch.setenv("WHISPER_MODEL", "medium")
+        importlib.reload(config_mod)
+        assert config_mod.WHISPER_MODEL == "medium"
 
 
 class TestConstants:

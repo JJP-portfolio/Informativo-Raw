@@ -1,12 +1,9 @@
 """Tests para paywall_bypass.py — cascada de técnicas de bypass."""
 
 import json
-import sys
-import os
-from unittest.mock import patch, MagicMock, call
+from unittest.mock import patch
 
 
-import pytest
 import requests
 
 from informativo_raw.publisher.paywall_bypass import (

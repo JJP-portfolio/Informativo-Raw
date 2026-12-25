@@ -9,8 +9,7 @@ LinkedInSource ahora:
   - Implementa scrape() que devuelve artículos
   - Detecta cambios contra profile_history en SQLite
 """
-import pytest
-from unittest.mock import Mock, patch, MagicMock, PropertyMock
+from unittest.mock import patch, MagicMock, PropertyMock
 from informativo_raw.sources.linkedin import LinkedInSource
 
 
@@ -41,7 +40,7 @@ def make_profile_data(
         titles = ["Developer"]
     experiences = [
         {"company": c, "title": t}
-        for c, t in zip(companies, titles)
+        for c, t in zip(companies, titles, strict=False)
     ]
     return {
         "name": name,
@@ -78,13 +77,6 @@ class TestInit:
 # ── Tests de _check_playwright ─────────────────────────────────────────────
 
 class TestCheckPlaywright:
-    @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
-    def test_playwright_installed(self, mock_check):
-        """playwright instalado → True."""
-        from informativo_raw.sources.linkedin import _check_playwright
-        # Forzar reload para que use el mock
-        pass  # el patch se encarga
-
     @patch("informativo_raw.sources.linkedin._check_playwright", return_value=False)
     def test_playwright_not_installed(self, mock_check):
         """playwright no instalado → scrape() retorna []."""
@@ -293,11 +285,6 @@ class TestEdgeCases:
         # Sin known, todas son nuevas
         assert len(results) == 1
 
-    def test_profile_count(self):
-        """__repr__ refleja configuración."""
-        source = make_source(["https://linkedin.com/in/u1"])
-        assert len(source.profile_urls) == 1
-
 
 # ── Tests de linkedin_login helper ──────────────────────────────────────────
 
@@ -310,42 +297,41 @@ class TestLoginHelper:
         assert result is None
 
     @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
-    def test_login_no_credentials(self, mock_check):
+    def test_login_no_credentials(self, mock_check, monkeypatch):
         """Sin credenciales, login muestra mensaje y retorna."""
-        # Aseguramos que no haya credenciales
-        with patch.dict("os.environ", {}, clear=True):
-            from informativo_raw.sources.linkedin import linkedin_login
-            result = linkedin_login()
-            assert result is None
+        monkeypatch.delenv("LINKEDIN_USER", raising=False)
+        monkeypatch.delenv("LINKEDIN_PASS", raising=False)
+        from informativo_raw.sources.linkedin import linkedin_login
+        result = linkedin_login()
+        assert result is None
 
     @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
-    def test_login_missing_password(self, mock_check):
+    def test_login_missing_password(self, mock_check, monkeypatch):
         """Solo USER sin PASS → mensaje."""
-        with patch.dict("os.environ", {"LINKEDIN_USER": "test"}, clear=True):
-            from informativo_raw.sources.linkedin import linkedin_login
-            result = linkedin_login()
-            assert result is None
+        monkeypatch.setenv("LINKEDIN_USER", "test")
+        monkeypatch.delenv("LINKEDIN_PASS", raising=False)
+        from informativo_raw.sources.linkedin import linkedin_login
+        result = linkedin_login()
+        assert result is None
 
     @patch("informativo_raw.sources.linkedin._check_playwright", return_value=True)
     @patch("builtins.input", return_value="")
     @patch("playwright.sync_api.sync_playwright")
-    def test_login_success_path(self, mock_pw, mock_input, mock_check):
+    def test_login_success_path(self, mock_pw, mock_input, mock_check, monkeypatch):
         """Credenciales presentes + playwright → flujo sin error."""
-        with patch.dict("os.environ", {
-            "LINKEDIN_USER": "test@test.com",
-            "LINKEDIN_PASS": "secret123",
-        }, clear=True):
-            from informativo_raw.sources.linkedin import linkedin_login
-            # mock de playwright context
-            mock_context = MagicMock()
-            mock_page = MagicMock()
-            mock_context.pages = [mock_page]
-            mock_pw_instance = MagicMock()
-            mock_pw_instance.chromium.launch_persistent_context.return_value = mock_context
-            mock_pw.return_value.__enter__.return_value = mock_pw_instance
+        monkeypatch.setenv("LINKEDIN_USER", "test@test.com")
+        monkeypatch.setenv("LINKEDIN_PASS", "secret123")
+        from informativo_raw.sources.linkedin import linkedin_login
+        # mock de playwright context
+        mock_context = MagicMock()
+        mock_page = MagicMock()
+        mock_context.pages = [mock_page]
+        mock_pw_instance = MagicMock()
+        mock_pw_instance.chromium.launch_persistent_context.return_value = mock_context
+        mock_pw.return_value.__enter__.return_value = mock_pw_instance
 
-            # No debe lanzar excepción
-            linkedin_login()
-            mock_page.goto.assert_called_once()
-            mock_page.fill.assert_any_call("#username", "test@test.com")
-            mock_page.fill.assert_any_call("#password", "secret123")
+        # No debe lanzar excepción
+        linkedin_login()
+        mock_page.goto.assert_called_once()
+        mock_page.fill.assert_any_call("#username", "test@test.com")
+        mock_page.fill.assert_any_call("#password", "secret123")

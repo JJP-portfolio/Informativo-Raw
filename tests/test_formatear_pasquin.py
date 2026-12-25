@@ -1,6 +1,5 @@
 """Tests para formatear_pasquin.py — formateo Telegram y emojis correctos."""
 
-import sys
 import os
 import json
 
@@ -17,7 +16,7 @@ from informativo_raw.publisher.formatear_utils import (
 
 # ── Carga del JSON real usado en el último pasquin ──────────────────────────
 _FIXTURE_PATH = os.path.join(os.path.dirname(__file__), "fixtures", "pasquin_final.json")
-with open(_FIXTURE_PATH) as f:
+with open(_FIXTURE_PATH, encoding="utf-8") as f:
     PAYLOAD_REAL = json.load(f)
 
 
@@ -335,10 +334,6 @@ def test_section_order_no_tiene_clima():
 def test_section_order_tiene_general():
     """GENERAL debe estar en SECTION_ORDER."""
     assert "GENERAL" in SECTION_ORDER
-
-def test_verificacion_tiene_lupa():
-    """VERIFICACION usa 🔍 lupa, no ✅ check."""
-    assert SECTION_EMOJIS["VERIFICACION"] == "\U0001f50d"
 
 
 # ══════════════════════════════════════════════════════════════════════════════

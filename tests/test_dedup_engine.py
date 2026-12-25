@@ -1,17 +1,13 @@
 """Tests para dedup_engine.py — clustering híbrido de artículos por tema."""
 
-import sys
-import os
-
 from informativo_raw.dedup_engine import (
-    _extraer_terminos_completos,
     _extraer_entidades,
+    _extraer_terminos_completos,
     _mismos_terminos,
-    similitud_articulos,
+    _score_articulo,
     cluster_articles,
     merge_cluster,
-    _score_articulo,
-    _SINONIMOS,
+    similitud_articulos,
 )
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -114,6 +110,7 @@ def test_sinonimos_dolar_blue():
     b = {"blue", "IPC", "costo"}
     n, shared = _mismos_terminos(a, b)
     assert n >= 3, f"Sinónimos deberían expandirse: {n}"
+    assert {"dólar", "blue", "IPC", "costo"} <= shared
 
 
 def test_sin_intersection():
@@ -183,16 +180,6 @@ def test_buenos_aires_no_causa_falso_positivo():
     assert not similitud_articulos(fem, cien)[0], "Buenos Aires no debería causar match"
 
 
-def test_misma_fuente_cable_match():
-    """Misma fuente cable (NA, EFE) con términos compartidos: match."""
-    a = {"title": "El SMN anticipó el invierno", "preview": "Servicio Meteorológico publicó pronóstico", "source": "NA"}
-    b = {"title": "Pronóstico del tiempo para el finde", "preview": "El clima para el fin de semana en AMBA", "source": "NA"}
-    match, conf = similitud_articulos(a, b)
-    # NA es cable, comparten términos → deberían matchear (o no según términos exactos)
-    # Al menos verificar que no explota
-    assert isinstance(match, bool)
-
-
 # ══════════════════════════════════════════════════════════════════════════════
 # cluster_articles (star clustering)
 # ══════════════════════════════════════════════════════════════════════════════
@@ -209,26 +196,33 @@ def test_cluster_un_articulo():
 
 
 def test_star_clustering_evita_transitividad():
-    """A↔B y B↔C, pero A¬↔C → A y C en clusters separados."""
-    arts = [
-        {"title": "Brasil y Paraguay negocian", "preview": "Brasil y Paraguay acuerdo comercial con Lula", "source": "S1", "id": 1},
-        {"title": "Brasil y Paraguay firman", "preview": "Brasil y Paraguay firman acuerdo con Lula", "source": "S2", "id": 2},
-        {"title": "Brasil y Bolivia gas", "preview": "Brasil y Bolivia gas natural con Petrobras", "source": "S3", "id": 3},
-    ]
-    clusters = cluster_articles(arts)
-    # Si A y C no matchean, no deberían estar en el mismo cluster
-    # (incluso si ambos matchean con B - pero con star clustering, B va con el centro A)
-    for cl in clusters:
-        ids = {a["id"] for a in cl}
-        if 1 in ids and 3 in ids:
-            # Esto solo es válido si A y C matchean directamente
-            match_ac = similitud_articulos(arts[0], arts[2])[0]
-            assert match_ac, "A y C en mismo cluster sin match directo"
-    # No importa cuántos clusters, solo que ningún cluster contenga
-    # A y C sin que matcheen
-    print(f"  Clusters: {len(clusters)}")
-    for cl in clusters:
-        print(f"    IDs: {[a['id'] for a in cl]}")
+    """Con A como centro (mayor score), A↔B y B↔C pero A¬↔C → {1, 2} y {3}."""
+    a = {
+        "id": 1,
+        "source": "AP",
+        "title": "la ferroviaria patagonica tarifaria",
+        "preview": "hidrovía " + ("de la en el " * 10),
+    }
+    b = {
+        "id": 2,
+        "source": "RT",
+        "title": "la cooperativa satelital algodonera",
+        "preview": "ferroviaria patagonica tarifaria cooperativa satelital algodonera",
+    }
+    c = {
+        "id": 3,
+        "source": "S3",
+        "title": "la cooperativa satelital algodonera",
+        "preview": "algodonera",
+    }
+
+    assert similitud_articulos(a, b)[0] is True
+    assert similitud_articulos(b, c)[0] is True
+    assert similitud_articulos(a, c)[0] is False
+    assert _score_articulo(a) > _score_articulo(b)
+
+    clusters = cluster_articles([a, b, c])
+    assert [{art["id"] for art in cl} for cl in clusters] == [{1, 2}, {3}]
 
 
 def test_merge_cluster_unico():

@@ -1,20 +1,12 @@
 """Tests para formatear_investigacion.py — build_informe, build_cronica, build_narrativo."""
 
 import sys
-import os
-
 
 from unittest.mock import patch, MagicMock
 from informativo_raw.publisher.formatear_investigacion import (
     build_informe,
     build_cronica,
     build_narrativo,
-    extract_tweet_id,
-    _detect_topic,
-    _detect_orgs,
-    _detect_people,
-    _detect_numbers,
-    _detect_claims,
     _build_sources,
     _particionar_texto,
     TELEGRAM_MAX,
@@ -100,55 +92,6 @@ def _source_data() -> dict:
 
 
 # ══════════════════════════════════════════════════════════
-#  extract_tweet_id
-# ══════════════════════════════════════════════════════════
-
-class TestExtractTweetId:
-    def test_x_url(self):
-        assert extract_tweet_id("https://x.com/user/status/123456") == "123456"
-
-    def test_twitter_url(self):
-        assert extract_tweet_id("https://twitter.com/user/status/789") == "789"
-
-    def test_with_query_params(self):
-        assert extract_tweet_id("https://x.com/user/status/123?s=20") == "123"
-
-    def test_invalid_url(self):
-        assert extract_tweet_id("https://example.com") is None
-        assert extract_tweet_id("") is None
-
-
-# ══════════════════════════════════════════════════════════
-#  _detect_*
-# ══════════════════════════════════════════════════════════
-
-class TestDetectTopic:
-    def test_detect_orgs(self):
-        """Detecta organizaciones compuestas (CamelCase)."""
-        orgs = _detect_orgs("CaleGroup compite con OpenAI en el mercado de MetaCanal")
-        # El regex busca palabras compuestas tipo CamelCase
-        assert any(o in orgs for o in ["CaleGroup", "OpenAI", "MetaCanal"])
-
-    def test_detect_people(self):
-        """Detecta nombres propios seguidos de cargo (con coma)."""
-        people = _detect_people("El presidente Juan Pérez, CEO de Grupo Y, anunció la renuncia de María García, gerenta del área")
-        assert len(people) > 0
-        # Debe detectar "Juan Pérez, CEO" o "María García, gerenta"
-        # Puede contener "Juan Pérez" o "María García" o ambos
-
-    def test_detect_numbers(self):
-        """Detecta cifras en el texto."""
-        nums = _detect_numbers("Ganaron 50 personas, perdieron $1.2M")
-        # _detect_numbers busca patrones específicos
-        assert nums is not None
-
-    def test_detect_claims(self):
-        """Detecta afirmaciones clave."""
-        claims = _detect_claims("El informe revela que la empresa mintió sobre sus ganancias")
-        assert claims is not None
-
-
-# ══════════════════════════════════════════════════════════
 #  _particionar_texto
 # ══════════════════════════════════════════════════════════
 
@@ -160,11 +103,15 @@ class TestParticionarTexto:
         assert "---PARTE---" not in result
 
     def test_particionar_runs(self):
-        """Verificar que la función corre sin error."""
-        lines = ["Texto de prueba"] * 10
+        """Texto que excede TELEGRAM_MAX se parte en múltiples partes válidas."""
+        lines = [f"Línea {i}: " + ("contenido " * 10) for i in range(60)]
+        assert len("\n".join(lines)) > TELEGRAM_MAX
         result = _particionar_texto(lines)
-        assert isinstance(result, str)
-        assert len(result) > 0
+        assert "---PARTE---" in result
+        partes = result.split("\n---PARTE---\n")
+        assert len(partes) >= 2
+        assert "Hilo Comentado (2/" in partes[1]
+        assert all(len(parte) <= TELEGRAM_MAX for parte in partes)
 
 
 # ══════════════════════════════════════════════════════════
@@ -301,15 +248,29 @@ class TestBuildNarrativo:
 
 class TestBuildSources:
     def test_build_sources_with_data(self):
-        """Fuentes externas se listan. _build_sources usa source_data
-        para generar el bloque de fuentes. Si source_data no tiene
-        sources accesibles, solo muestra el hilo original."""
-        thread = _simple_thread()
-        src = _build_sources(thread, _source_data())
+        """Lista URLs externas del hilo y resume fuentes descartadas/bloqueadas."""
+        thread = _make_thread([
+            {
+                "text": "Nota base https://example.com/nota y https://x.com/otro/status/9",
+                "author_handle": "investigador",
+            }
+        ])
+        source_data = {
+            "sources": [],
+            "skipped": [
+                {"url": "https://paywall.test/a", "reason": "paywall detectado"},
+                {"url": "https://dup.test/b", "reason": "no agrega contexto vs. el hilo"},
+            ],
+            "all_source_text": "",
+        }
+        src = _build_sources(thread, source_data)
         assert "Hilo original" in src
-        # El título de la fuente externa puede o no aparecer
-        # dependiendo de cómo _build_sources lo procese
-        assert len(src) > 0
+        assert "@investigador" in src
+        assert "example.com" in src
+        assert "https://example.com/nota" in src
+        assert "X/Twitter" not in src
+        assert "1 fuente(s) no accesible(s)" in src
+        assert "1 fuente(s) descartada(s)" in src
 
     def test_build_sources_without_data(self):
         """Sin fuentes externas, solo thread."""
@@ -332,32 +293,7 @@ def test_telegram_max_constant():
 #  --raw flag
 # ══════════════════════════════════════════════════════════
 
-class TestRawFlag:
-    def test_raw_flag_accepted_by_argparse(self):
-        """--raw debe ser aceptado por argparse."""
-        import argparse
-        import informativo_raw.main as main  # noqa: import triggers argparse
-        # Probamos que argparse acepte --raw sin error
-        parser = argparse.ArgumentParser()
-        parser.add_argument("url", nargs="+")
-        parser.add_argument("--formato", choices=["cronica", "informe", "narrativo"], default="cronica")
-        parser.add_argument("--raw", action="store_true")
-        parser.add_argument("--no-media", action="store_true")
-        parser.add_argument("--no-sources", action="store_true")
-        args = parser.parse_args(["https://x.com/user/status/1", "--raw", "--no-media"])
-        assert args.raw is True
-        assert args.no_media is True
-        assert args.url == ["https://x.com/user/status/1"]
-
-    def test_raw_flag_defaults_to_false(self):
-        """Sin --raw, raw debe ser False."""
-        import argparse
-        parser = argparse.ArgumentParser()
-        parser.add_argument("url", nargs="+")
-        parser.add_argument("--raw", action="store_true")
-        args = parser.parse_args(["https://x.com/user/status/1"])
-        assert args.raw is False
-
+class TestMainRaw:
     def test_main_raw_no_sources(self, monkeypatch, capsys):
         import informativo_raw.publisher.formatear_investigacion as fi
 

@@ -5,12 +5,8 @@ Nota: Los handlers asincrónicos de Telegram no se testean aquí
 puras: get_tier, get_tier_message, es_frase_magica.
 """
 
-import os
-import sys
 import pytest
-import tempfile
-from unittest.mock import patch, MagicMock
-from contextlib import suppress # For suppressing exceptions in tests
+from unittest.mock import MagicMock
 
 
 from informativo_raw.publisher.bot_suscripciones import (
@@ -22,8 +18,6 @@ from informativo_raw.publisher.bot_suscripciones import (
     mark_admin_stale,
     save_admin_chat_id,
     load_admin_chat_id,
-    ADMIN_FILE,
-    STALE_SENTINEL_FILE,
     TIER_1_MAX,
     TIER_2_MAX,
     TIER_3_MAX,
@@ -34,22 +28,24 @@ from informativo_raw.publisher.bot_suscripciones import (
 
 # ── Admin detection Tests ────────────────────────────────────────────────────
 
+@pytest.fixture
+def tmp_admin_file(tmp_path, monkeypatch):
+    """Redirige ADMIN_FILE y STALE_SENTINEL_FILE a un directorio temporal."""
+    import informativo_raw.publisher.bot_suscripciones as bs
+
+    test_admin = str(tmp_path / "admin_chat_id.txt")
+    test_stale = str(tmp_path / "admin_chat_id.txt.stale")
+    monkeypatch.setattr(bs, "ADMIN_FILE", test_admin)
+    monkeypatch.setattr(bs, "STALE_SENTINEL_FILE", test_stale)
+    return test_admin, test_stale
+
+
 class TestAdminDetection:
     """Tests para admin_chat_id detection, stale sentinel y configuración.
 
-    Cada test crea su propio directorio temporal y monkeypatchea
-    ADMIN_FILE y STALE_SENTINEL_FILE para no tocar archivos reales.
+    Cada test usa un directorio temporal y monkeypatchea ADMIN_FILE y
+    STALE_SENTINEL_FILE para no tocar archivos reales.
     """
-
-    @pytest.fixture
-    def tmp_admin_file(self, tmp_path, monkeypatch):
-        """Redirige ADMIN_FILE y STALE_SENTINEL_FILE a un directorio temporal."""
-        import informativo_raw.publisher.bot_suscripciones as bs
-        test_admin = str(tmp_path / "admin_chat_id.txt")
-        test_stale = str(tmp_path / "admin_chat_id.txt.stale")
-        monkeypatch.setattr(bs, "ADMIN_FILE", test_admin)
-        monkeypatch.setattr(bs, "STALE_SENTINEL_FILE", test_stale)
-        return test_admin, test_stale
 
     def test_not_configured_initially(self, tmp_admin_file):
         """Sin archivo, is_admin_configured() es False."""
@@ -104,106 +100,40 @@ class TestConstantes:
         assert TIER_4_MAX == 1500
 
 
-# --- Tests para Funciones Puras de Admin Detection ---
-# Estas pruebas simulan el comportamiento de admin detection sin depender de fixtures complejos.
-
-@pytest.fixture
-def mock_admin_files(tmp_path, monkeypatch):
-    """Provide mocked paths for admin files."""
-    import informativo_raw.publisher.bot_suscripciones as bs
-    admin_file = str(tmp_path / "admin_chat_id.txt")
-    stale_file = str(tmp_path / "admin_chat_id.txt.stale")
-    monkeypatch.setattr(bs, "ADMIN_FILE", admin_file)
-    monkeypatch.setattr(bs, "STALE_SENTINEL_FILE", stale_file)
-    return admin_file, stale_file
-
-def test_is_admin_configured_true(mock_admin_files):
-    admin_file, _ = mock_admin_files
-    with open(admin_file, "w") as f:
-        f.write("12345")
-    assert is_admin_configured() is True
-
-def test_is_admin_configured_false_no_file(mock_admin_files):
-    assert is_admin_configured() is False
-
-def test_is_admin_configured_false_empty_file(mock_admin_files):
-    admin_file, _ = mock_admin_files
-    with open(admin_file, "w") as f:
-        f.write("")
-    assert is_admin_configured() is False
-
-def test_is_admin_stale_true(mock_admin_files):
-    admin_file, stale_file = mock_admin_files
-    with open(stale_file, "w") as f:
-        f.write("1")
-    assert is_admin_stale() is True
-
-def test_is_admin_stale_false_no_file(mock_admin_files):
-    assert is_admin_stale() is False
-
-def test_mark_admin_stale_creates_file(mock_admin_files):
-    admin_file, stale_file = mock_admin_files
-    mark_admin_stale()
-    assert os.path.exists(stale_file) is True
-
-def test_save_clears_stale_file(mock_admin_files):
-    admin_file, stale_file = mock_admin_files
-    mark_admin_stale() # Create the stale file
-    assert os.path.exists(stale_file) is True
-    save_admin_chat_id(12345) # This should remove the stale file
-    assert os.path.exists(stale_file) is False
-    assert load_admin_chat_id() == 12345
-
-def test_load_admin_chat_id_correctly(mock_admin_files):
-    admin_file, _ = mock_admin_files
-    with open(admin_file, "w") as f:
-        f.write("67890")
-    assert load_admin_chat_id() == 67890
-
-def test_load_admin_chat_id_none_if_no_file(mock_admin_files):
-    assert load_admin_chat_id() is None
-
-def test_load_admin_chat_id_none_if_empty_file(mock_admin_files):
-    admin_file, _ = mock_admin_files
-    with open(admin_file, "w") as f:
-        f.write("")
-    assert load_admin_chat_id() is None
-
-
 class TestIsAdmin:
     def _make_update(self, user_id=1, username=None):
         update = MagicMock()
         update.effective_user = MagicMock(id=user_id, username=username)
         return update
 
-    def test_sin_usuario(self, mock_admin_files):
+    def test_sin_usuario(self, tmp_admin_file):
         import informativo_raw.publisher.bot_suscripciones as bs
 
         update = MagicMock()
         update.effective_user = None
         assert bs.is_admin(update) is False
 
-    def test_match_por_chat_id_numerico(self, mock_admin_files, monkeypatch):
+    def test_match_por_chat_id_numerico(self, tmp_admin_file, monkeypatch):
         import informativo_raw.publisher.bot_suscripciones as bs
 
         monkeypatch.setattr(bs, "ADMIN_USERNAME", "")
         save_admin_chat_id(4242)
         assert bs.is_admin(self._make_update(user_id=4242, username="cualquiera")) is True
 
-    def test_username_vacio_no_autoriza(self, mock_admin_files, monkeypatch):
+    def test_username_vacio_no_autoriza(self, tmp_admin_file, monkeypatch):
         import informativo_raw.publisher.bot_suscripciones as bs
 
         monkeypatch.setattr(bs, "ADMIN_USERNAME", "")
         assert bs.is_admin(self._make_update(user_id=99, username="")) is False
         assert bs.is_admin(self._make_update(user_id=99, username="admin")) is False
 
-    def test_username_distinto_no_autoriza(self, mock_admin_files, monkeypatch):
+    def test_username_distinto_no_autoriza(self, tmp_admin_file, monkeypatch):
         import informativo_raw.publisher.bot_suscripciones as bs
 
         monkeypatch.setattr(bs, "ADMIN_USERNAME", "miadmin")
         assert bs.is_admin(self._make_update(user_id=99, username="otro")) is False
 
-    def test_username_igual_case_insensitive_autoriza(self, mock_admin_files, monkeypatch):
+    def test_username_igual_case_insensitive_autoriza(self, tmp_admin_file, monkeypatch):
         import informativo_raw.publisher.bot_suscripciones as bs
 
         monkeypatch.setattr(bs, "ADMIN_USERNAME", "miadmin")
@@ -226,7 +156,7 @@ class TestEsFraseMagica:
 
 class TestGetTier:
     @pytest.mark.parametrize(
-        "monto,esperado",
+        ("monto", "esperado"),
         [
             (-10, 1),
             (0, 1),

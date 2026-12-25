@@ -1,8 +1,8 @@
 """Tests para main.py — parallel scraping, source pooling, ciclo, blindspot."""
-import os
-import sys
 
-from unittest.mock import patch, MagicMock, call
+import json
+from unittest.mock import MagicMock, patch
+
 import pytest
 
 
@@ -56,12 +56,14 @@ class TestDebeScrapear:
             assert _debe_scrapear("RT") == esperado, f"ciclo {ciclo}: esperado {esperado}"
 
     def test_desconocidas_default(self):
-        """Fuente desconocida usa tier default (4)."""
+        """Fuente desconocida usa TIER_SCRAPE_FREQUENCY['default']."""
+        from informativo_raw.config import TIER_SCRAPE_FREQUENCY
         from informativo_raw.main import _debe_scrapear
-        self._set_contador(0)
-        assert _debe_scrapear("UNKNOWN") is True  # ciclo 0: % 4 = 0
-        self._set_contador(1)
-        assert _debe_scrapear("UNKNOWN") is False  # ciclo 1: % 4 = 1
+
+        freq = TIER_SCRAPE_FREQUENCY["default"]
+        for ciclo in range(freq * 3):
+            self._set_contador(ciclo)
+            assert _debe_scrapear("UNKNOWN") == (ciclo % freq == 0)
 
 
 class TestProcesarFuente:
@@ -409,8 +411,8 @@ class TestRun:
     @patch("informativo_raw.main.get_source_class")
     @patch("informativo_raw.main.SqliteStore")
     @patch("informativo_raw.main.ThreadPoolExecutor")
-    def test_run_worker_error(self, mock_executor, mock_store, mock_get_class):
-        """Error en worker future se captura en run()."""
+    def test_run_worker_error(self, mock_executor, mock_store, mock_get_class, tmp_path):
+        """Error en worker future se captura en run() y se registra en source_health.json."""
         import informativo_raw.main as main
         from informativo_raw.main import run
 
@@ -432,7 +434,12 @@ class TestRun:
 
         with patch("informativo_raw.main.SOURCES", test_sources), \
              patch("informativo_raw.main.as_completed", return_value=[mock_fut]):
-            run()  # no debe lanzar excepción
+            run()
+
+        payload = json.loads((tmp_path / "source_health.json").read_text(encoding="utf-8"))
+        assert payload["sources"]["AP"]["status"] == "error"
+        assert "Worker crashed" in payload["sources"]["AP"]["error"]
+        assert payload["sources"]["AP"]["saved"] == 0
 
     @patch("informativo_raw.main.get_source_class")
     @patch("informativo_raw.main.SqliteStore")
