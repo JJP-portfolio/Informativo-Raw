@@ -167,9 +167,6 @@ def buscar_match_en_db(
     except sqlite3.OperationalError as e:
         logger.warning("Error en consulta (probable schema): %s", e)
         return None
-    except sqlite3.OperationalError as e:
-        logger.warning("Error en consulta (probable schema): %s", e)
-        return None
     
     candidates = cursor.fetchall()
     
@@ -203,6 +200,7 @@ def procesar_articulos(
     """Procesa una lista de IDs buscando matches cross-source."""
     results = {}
     
+    conn = None
     try:
         conn = sqlite3.connect(DB_PATH)
         cursor = conn.cursor()
@@ -246,12 +244,12 @@ def procesar_articulos(
             else:
                 logger.info("  ✗ Sin match")
                 results[aid] = False
-        
-        if not dry_run:
-            conn.close()
     except sqlite3.Error as e:
         logger.error("Error de BD: %s", e)
         return {aid: False for aid in article_ids}
+    finally:
+        if conn is not None:
+            conn.close()
     
     return results
 
@@ -302,35 +300,36 @@ def main():
     
     try:
         conn = sqlite3.connect(DB_PATH)
-        cursor = conn.cursor()
-        
-        # Contar artículos sin preview suficiente
-        cursor.execute("""
-            SELECT COUNT(*) FROM articles 
-            WHERE preview IS NULL OR LENGTH(preview) < 100
-        """)
-        count_empty = cursor.fetchone()[0]
-        logger.info(f"Artículos sin preview suficiente: {count_empty}")
-        
-        if count_empty == 0:
-            logger.info("¡Todo enriquecido! No hay nada que matchear.")
+        try:
+            cursor = conn.cursor()
+            
+            # Contar artículos sin preview suficiente
+            cursor.execute("""
+                SELECT COUNT(*) FROM articles 
+                WHERE preview IS NULL OR LENGTH(preview) < 100
+            """)
+            count_empty = cursor.fetchone()[0]
+            logger.info(f"Artículos sin preview suficiente: {count_empty}")
+            
+            if count_empty == 0:
+                logger.info("¡Todo enriquecido! No hay nada que matchear.")
+                return
+            
+            # Obtener IDs
+            query = """
+                SELECT id FROM articles 
+                WHERE preview IS NULL OR LENGTH(preview) < 100 
+                ORDER BY scraped_at DESC
+            """
+            params = []
+            if args.limit:
+                query += " LIMIT ?"
+                params.append(args.limit)
+            
+            cursor.execute(query, params)
+            article_ids = [row[0] for row in cursor.fetchall()]
+        finally:
             conn.close()
-            return
-        
-        # Obtener IDs
-        query = """
-            SELECT id FROM articles 
-            WHERE preview IS NULL OR LENGTH(preview) < 100 
-            ORDER BY scraped_at DESC
-        """
-        params = []
-        if args.limit:
-            query += " LIMIT ?"
-            params.append(args.limit)
-        
-        cursor.execute(query, params)
-        article_ids = [row[0] for row in cursor.fetchall()]
-        conn.close()
         
         if not article_ids:
             logger.info("No hay artículos para procesar")

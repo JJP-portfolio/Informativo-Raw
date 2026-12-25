@@ -17,8 +17,13 @@ import argparse
 import json
 from informativo_raw.config import DB_PATH, SOURCES
 from informativo_raw.storage.sqlite_store import SqliteStore
-from informativo_raw.filter_engine import NON_ARGENTINE_SOURCES
-from informativo_raw.filter_engine import TIER_ZO as COMMUNITY_SOURCES
+from informativo_raw.filter_engine import (
+    NON_ARGENTINE_SOURCES,
+    TIER_COMUNITARIAS,
+    TIER_ZO,
+)
+
+COMMUNITY_SOURCES = TIER_ZO | TIER_COMUNITARIAS
 
 
 def _source_group(src: str) -> str:
@@ -95,26 +100,32 @@ def main():
             print(f"  {r['key']:<12} {r['count']:>5} artículos  preview_avg={r['avg_preview']:>3}  {r['group']:<15} {r['status']}")
         return
 
+    has_post_filters = bool(args.min_preview or args.group or args.search)
     if args.id:
-        arts = store.get_articles(limit=10000)
-        articles = [a for a in arts if a["id"] == args.id]
+        articles = store.get_articles_by_ids([args.id], fields="full")
+    elif has_post_filters:
+        total = store.count(source=args.source)
+        articles = store.get_articles(source=args.source, limit=total) if total else []
     else:
         articles = store.get_articles(source=args.source, limit=args.limit, offset=args.offset)
 
     if args.min_preview:
         articles = [a for a in articles if len((a.get("preview") or "").strip()) >= args.min_preview]
     if args.group:
-        articles = [a for a in articles if _source_group(a.get("source","")) == args.group]
-        articles.sort(key=lambda a: a.get("scraped_at",""), reverse=True)
+        articles = [a for a in articles if _source_group(a.get("source", "")) == args.group]
+        articles.sort(key=lambda a: a.get("scraped_at", ""), reverse=True)
     if args.search:
         term = args.search.lower()
         if args.search_or:
             terms = [t.strip() for t in term.split() if len(t.strip()) > 2]
             articles = [a for a in articles
-                        if any(t in (a.get("title","") + " " + a.get("preview","")).lower() for t in terms)]
+                        if any(t in ((a.get("title") or "") + " " + (a.get("preview") or "")).lower() for t in terms)]
         else:
             articles = [a for a in articles
-                        if term in (a.get("title","") + " " + a.get("preview","")).lower()]
+                        if term in ((a.get("title") or "") + " " + (a.get("preview") or "")).lower()]
+
+    if not args.id and has_post_filters:
+        articles = articles[args.offset:args.offset + args.limit]
 
     if args.json:
         out = []

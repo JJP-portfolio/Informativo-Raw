@@ -135,3 +135,43 @@ def test_no_duplicate_register_source_keys():
 
     assert duplicates == []
 
+
+def test_toda_fuente_activa_en_exactamente_un_tier_o_solo_archivo():
+    """Invariante: toda fuente activa pertenece a un único TIER_* o FUENTES_SOLO_ARCHIVO."""
+    from informativo_raw.source_policy import (
+        FUENTES_SOLO_ARCHIVO,
+        TIER_CABLES,
+        TIER_FACTCHECK,
+        TIER_INFOBAE,
+        TIER_SECUNDARIAS,
+    )
+
+    buckets = {
+        "TIER_CABLES": TIER_CABLES,
+        "TIER_FACTCHECK": TIER_FACTCHECK,
+        "TIER_COMUNITARIAS": TIER_COMUNITARIAS,
+        "TIER_ZO": TIER_ZO,
+        "TIER_MAINSTREAM": TIER_MAINSTREAM,
+        "TIER_INFOBAE": TIER_INFOBAE,
+        "TIER_SECUNDARIAS": TIER_SECUNDARIAS,
+        "FUENTES_SOLO_ARCHIVO": FUENTES_SOLO_ARCHIVO,
+    }
+
+    activas = [k for k, v in sorted(SOURCES.items()) if v.get("status") == "active"]
+    huerfanas = []
+    duplicadas = []
+    sin_clase = []
+
+    for source_key in activas:
+        hits = [name for name, members in buckets.items() if source_key in members]
+        if not hits:
+            huerfanas.append(source_key)
+        elif len(hits) > 1:
+            duplicadas.append((source_key, hits))
+        if get_source_class(source_key) is None:
+            sin_clase.append(source_key)
+
+    assert huerfanas == [], f"Fuentes activas sin tier ni FUENTES_SOLO_ARCHIVO: {huerfanas}"
+    assert duplicadas == [], f"Fuentes activas duplicadas en múltiples buckets: {duplicadas}"
+    assert sin_clase == [], f"Fuentes activas sin clase registrada: {sin_clase}"
+

@@ -100,12 +100,16 @@ class TestValidarPasquin:
     def test_con_seccion_clima_rechazada(self):
         """CLIMA ya no es sección válida en el primer mensaje.
         El emoji 🌤️ solo no alcanza para validar (requiere sección válida)."""
-        text = "INFORMATIVORAW\n\n🌤️ CLIMA\n\n1. Título"
+        text = "📰 INFORMATIVORAW\n\n🌤️ CLIMA\n\n1. Título"
         assert validar_pasquin(text) is False
 
     def test_con_seccion_general(self):
-        text = "📰 INFORMATIVORAW\n\n📌 GENERAL\n\n1. Título"
+        text = "📰 INFORMATIVORAW\n\n📰 GENERAL\n\n1. Título"
         assert validar_pasquin(text) is True
+
+    def test_header_sin_secciones_rechazado(self):
+        text = "📰 INFORMATIVORAW\n\nSin secciones con emoji\n\nSolo texto"
+        assert validar_pasquin(text) is False
 
     def test_con_seccion_verificacion(self):
         text = "📰 INFORMATIVORAW\n\n🔍 VERIFICACION\n\n1. Título"
@@ -209,4 +213,105 @@ class TestUpdateDocs:
         index_path = publish_mod.update_docs("📰 INFORMATIVORAW\n\n🇦🇷 NACIONALES", "domingo 20/12/2026")
         html = open(index_path, encoding="utf-8").read()
         assert "https://github.com/jonathanjavierpietracci/informativo-raw-portfolio" in html
+
+    def test_escapa_html(self, tmp_path, monkeypatch):
+        import informativo_raw.publisher.publish as publish_mod
+
+        docs_dir = tmp_path / "docs"
+        monkeypatch.setattr(publish_mod, "DOCS_DIR", str(docs_dir))
+
+        index_path = publish_mod.update_docs(
+            "<script>alert(1)</script>",
+            "<script>fecha</script>",
+        )
+        html = open(index_path, encoding="utf-8").read()
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+        assert "&lt;script&gt;fecha&lt;/script&gt;" in html
+        assert "<script>" not in html
+
+
+class TestMainHitlGate:
+    def _setup_paths(self, tmp_path, monkeypatch, pasquin, segundo="Clima y cierre", cierre="legacy"):
+        import informativo_raw.publisher.publish as publish_mod
+
+        borrador = tmp_path / "borrador.txt"
+        segundo_path = tmp_path / "segundo_mensaje.txt"
+        cierre_path = tmp_path / "cierre.txt"
+        borrador.write_text(pasquin, encoding="utf-8")
+        segundo_path.write_text(segundo, encoding="utf-8")
+        cierre_path.write_text(cierre, encoding="utf-8")
+
+        monkeypatch.setattr(publish_mod, "BORRADOR_PATH", str(borrador))
+        monkeypatch.setattr(publish_mod, "SEGUNDO_MENSAJE_PATH", str(segundo_path))
+        monkeypatch.setattr(publish_mod, "CIERRE_PATH", str(cierre_path))
+        monkeypatch.setattr(publish_mod, "DB_PATH", tmp_path / "test.db")
+        monkeypatch.setattr(sys, "argv", ["publish.py"])
+        return publish_mod, borrador, segundo_path, cierre_path
+
+    def test_bloqueado_sin_autorizacion_no_envia_ni_toca_archivos(self, tmp_path, monkeypatch):
+        pasquin = "📰 INFORMATIVORAW\n\n🇦🇷 NACIONALES\n\n🔹 TITULO"
+        publish_mod, borrador, segundo_path, cierre_path = self._setup_paths(
+            tmp_path, monkeypatch, pasquin, segundo="Clima y cierre", cierre="legacy",
+        )
+        mock_store = MagicMock()
+        mock_store.authorize_publish.return_value = None
+
+        with (
+            patch.object(publish_mod, "HitlStore", return_value=mock_store),
+            patch.object(publish_mod, "load_token", return_value="tok") as mock_token,
+            patch.object(publish_mod, "load_chat_id", return_value="-100") as mock_chat,
+            patch.object(publish_mod, "send_telegram", return_value=True) as mock_send,
+            patch.object(publish_mod, "archive_pasquin") as mock_archive,
+            patch.object(publish_mod, "update_docs") as mock_docs,
+            patch.object(publish_mod, "update_archive_index") as mock_idx,
+            patch.object(publish_mod, "git_push") as mock_git,
+        ):
+            with pytest.raises(SystemExit) as exc:
+                publish_mod.main()
+
+        assert exc.value.code == 1
+        mock_store.authorize_publish.assert_called_once_with(pasquin, "Clima y cierre")
+        assert mock_send.call_count == 0
+        assert mock_token.call_count == 0
+        assert mock_chat.call_count == 0
+        mock_archive.assert_not_called()
+        mock_docs.assert_not_called()
+        mock_idx.assert_not_called()
+        mock_git.assert_not_called()
+        assert borrador.read_text(encoding="utf-8") == pasquin
+        assert segundo_path.read_text(encoding="utf-8") == "Clima y cierre"
+        assert cierre_path.read_text(encoding="utf-8") == "legacy"
+
+    def test_autorizado_envia_dos_mensajes_y_marca_publicado(self, tmp_path, monkeypatch):
+        pasquin = "📰 INFORMATIVORAW\n\n🇦🇷 NACIONALES\n\n🔹 TITULO"
+        publish_mod, borrador, segundo_path, cierre_path = self._setup_paths(
+            tmp_path, monkeypatch, pasquin, segundo="Clima y cierre", cierre="legacy",
+        )
+        mock_store = MagicMock()
+        mock_store.authorize_publish.return_value = {"run_id": 42}
+
+        with (
+            patch.object(publish_mod, "HitlStore", return_value=mock_store),
+            patch.object(publish_mod, "load_token", return_value="tok"),
+            patch.object(publish_mod, "load_chat_id", return_value="-100"),
+            patch.object(publish_mod, "send_telegram", return_value=True) as mock_send,
+            patch.object(publish_mod, "archive_pasquin") as mock_archive,
+            patch.object(publish_mod, "update_docs") as mock_docs,
+            patch.object(publish_mod, "update_archive_index") as mock_idx,
+            patch.object(publish_mod, "git_push") as mock_git,
+        ):
+            publish_mod.main()
+
+        mock_store.authorize_publish.assert_called_once_with(pasquin, "Clima y cierre")
+        assert mock_send.call_count == 2
+        assert mock_send.call_args_list[0].args == ("tok", "-100", pasquin)
+        assert mock_send.call_args_list[1].args == ("tok", "-100", "Clima y cierre")
+        mock_archive.assert_called_once()
+        mock_docs.assert_called_once()
+        mock_idx.assert_called_once()
+        mock_git.assert_called_once()
+        mock_store.mark_published.assert_called_once_with(42)
+        assert borrador.read_text(encoding="utf-8") == ""
+        assert segundo_path.read_text(encoding="utf-8") == ""
+        assert cierre_path.read_text(encoding="utf-8") == ""
 

@@ -18,7 +18,9 @@ import json
 import argparse
 from datetime import date
 
-ARCHIVE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "archivo")
+from informativo_raw.config import PROJECT_ROOT
+
+ARCHIVE_DIR = os.path.join(str(PROJECT_ROOT), "docs", "archivo")
 
 
 def main():

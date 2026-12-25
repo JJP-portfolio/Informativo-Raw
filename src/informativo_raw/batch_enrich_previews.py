@@ -44,6 +44,7 @@ def enrich_by_fetch(article_ids: list[int], dry_run: bool = False) -> dict:
     """
     results = {}
     
+    conn = None
     try:
         conn = sqlite3.connect(DB_PATH)
         cursor = conn.cursor()
@@ -78,12 +79,12 @@ def enrich_by_fetch(article_ids: list[int], dry_run: bool = False) -> dict:
             else:
                 logger.info(f"[{aid}] ✗ URL no respondió")
                 results[aid] = False
-        
-        if not dry_run:
-            conn.close()
     except sqlite3.Error as e:
         logger.error(f"Error de BD: {e}")
         return {aid: False for aid in article_ids}
+    finally:
+        if conn is not None:
+            conn.close()
     
     return results
 
@@ -115,30 +116,32 @@ def main():
     
     try:
         conn = sqlite3.connect(DB_PATH)
-        cursor = conn.cursor()
-        
-        # Contar artículos sin preview suficiente
-        cursor.execute("""
-            SELECT COUNT(*) FROM articles 
-            WHERE LENGTH(preview) = 0 OR preview IS NULL
-        """)
-        count_empty = cursor.fetchone()[0]
-        logger.info(f"Total de artículos sin preview: {count_empty}")
-        
-        # Obtener IDs de artículos sin preview
-        query = """
-            SELECT id FROM articles 
-            WHERE LENGTH(preview) = 0 OR preview IS NULL 
-            ORDER BY scraped_at DESC
-        """
-        params = []
-        if args.limit:
-            query += " LIMIT ?"
-            params.append(args.limit)
-        
-        cursor.execute(query, params)
-        article_ids = [row[0] for row in cursor.fetchall()]
-        conn.close()
+        try:
+            cursor = conn.cursor()
+            
+            # Contar artículos sin preview suficiente
+            cursor.execute("""
+                SELECT COUNT(*) FROM articles 
+                WHERE LENGTH(preview) = 0 OR preview IS NULL
+            """)
+            count_empty = cursor.fetchone()[0]
+            logger.info(f"Total de artículos sin preview: {count_empty}")
+            
+            # Obtener IDs de artículos sin preview
+            query = """
+                SELECT id FROM articles 
+                WHERE LENGTH(preview) = 0 OR preview IS NULL 
+                ORDER BY scraped_at DESC
+            """
+            params = []
+            if args.limit:
+                query += " LIMIT ?"
+                params.append(args.limit)
+            
+            cursor.execute(query, params)
+            article_ids = [row[0] for row in cursor.fetchall()]
+        finally:
+            conn.close()
         
         if not article_ids:
             logger.info("No hay artículos sin preview. ¡Todo está enriquecido!")
@@ -190,14 +193,16 @@ def main():
         # FASE 2: Live fetch URL para los que no tuvieron match cross-source
         # Re-consultar BD para obtener IDs que aún no tienen preview
         conn = sqlite3.connect(DB_PATH)
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT id FROM articles 
-            WHERE LENGTH(preview) = 0 OR preview IS NULL 
-            ORDER BY scraped_at DESC
-        """)
-        remaining_ids = [row[0] for row in cursor.fetchall()]
-        conn.close()
+        try:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT id FROM articles 
+                WHERE LENGTH(preview) = 0 OR preview IS NULL 
+                ORDER BY scraped_at DESC
+            """)
+            remaining_ids = [row[0] for row in cursor.fetchall()]
+        finally:
+            conn.close()
         
         if not remaining_ids:
             logger.info("\n¡Todos los artículos tienen preview! No hace falta fetch.")

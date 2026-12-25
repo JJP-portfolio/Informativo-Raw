@@ -191,6 +191,37 @@ class TestBuildInforme:
         result = build_informe(thread, source_data=_source_data())
         assert "Artículo sobre el caso" in result
 
+    def test_build_informe_with_linked_texts_and_transcriptions(self):
+        """Tweets linkeados y transcripciones generan bloque truncado."""
+        from informativo_raw.publisher.formatear_investigacion import _build_linked_section
+
+        assert _build_linked_section([], []) == ""
+        assert _build_linked_section(None, None) == ""
+
+        thread = _simple_thread()
+        largo_linked = "[@otro] " + "x" * 300
+        largo_trans = "[Transcripción @video]\n" + "y" * 300
+        result = build_informe(
+            thread,
+            linked_texts=[largo_linked],
+            transcriptions=[largo_trans, "[Transcripción video tweet 0]\nno es linkeado"],
+        )
+        assert "**🔗 Tweets linkeados**" in result
+        assert "x" * 300 not in result
+        assert "x" * 200 in result
+        assert "y" * 300 not in result
+        assert "y" * 200 in result
+        assert "no es linkeado" not in result
+
+    def test_build_informe_usa_cierre_ancla_compartido(self):
+        from informativo_raw.publisher.formatear_utils import render_cierre_ancla
+
+        cierre = render_cierre_ancla()
+        thread = _simple_thread()
+        assert cierre in build_informe(thread)
+        assert cierre in build_cronica(thread)
+        assert cierre in build_narrativo(thread)
+
 
 # ══════════════════════════════════════════════════════════
 #  build_cronica
@@ -326,3 +357,123 @@ class TestRawFlag:
         parser.add_argument("--raw", action="store_true")
         args = parser.parse_args(["https://x.com/user/status/1"])
         assert args.raw is False
+
+    def test_main_raw_no_sources(self, monkeypatch, capsys):
+        import informativo_raw.publisher.formatear_investigacion as fi
+
+        thread = [
+            {
+                "id": "123",
+                "url": "https://x.com/periodista/status/123",
+                "text": "Hilo de investigación",
+                "images": ["https://pbs.twimg.com/img1.jpg"],
+                "videos": [{"url": "https://video.twimg.com/vid1.mp4", "duration": 10}],
+                "author_handle": "periodista",
+                "author_name": "Periodista",
+            }
+        ]
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["formatear_investigacion.py", "https://x.com/periodista/status/123",
+             "--raw", "--no-sources", "--no-media"],
+        )
+        with patch.object(fi, "get_thread", return_value=thread):
+            fi.main()
+
+        out = capsys.readouterr().out
+        assert "=== RAW DATA ===" in out
+        assert "Autor: periodista" in out
+        assert "img1.jpg" in out
+        assert "vid1.mp4" in out
+        assert "=== END RAW DATA ===" in out
+
+    def test_main_raw_con_sources_y_linked_normalizados(self, monkeypatch, capsys):
+        import informativo_raw.publisher.formatear_investigacion as fi
+
+        thread = [
+            {
+                "id": "123",
+                "url": "https://x.com/periodista/status/123",
+                "text": "Ver https://x.com/otro/status/999 y https://example.com/nota",
+                "images": [],
+                "videos": [],
+                "author_handle": "periodista",
+                "author_name": "Periodista",
+            }
+        ]
+        linked_payload = {
+            "results": [
+                {
+                    "url": "https://x.com/otro/status/999",
+                    "author": "otro",
+                    "text": "Aporte del tweet linkeado",
+                    "transcription": "Audio transcripto",
+                }
+            ],
+            "transcriptions": ["Audio transcripto"],
+        }
+        source_payload = {
+            "sources": [
+                {
+                    "url": "https://example.com/nota",
+                    "title": "Nota de ejemplo",
+                    "author": "Redacción",
+                    "date": "2026-12-01",
+                    "summary": "Resumen normalizado de la fuente.",
+                    "all_text": "Texto completo normalizado de la fuente.",
+                }
+            ],
+            "skipped": [],
+            "all_source_text": "Texto completo normalizado de la fuente.",
+        }
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["formatear_investigacion.py", "https://x.com/periodista/status/123",
+             "--raw", "--no-media"],
+        )
+        with (
+            patch.object(fi, "get_thread", return_value=thread),
+            patch.object(fi, "process_linked_tweets", return_value=linked_payload),
+            patch.object(fi, "process_sources", return_value=source_payload),
+        ):
+            fi.main()
+
+        out = capsys.readouterr().out
+        assert "@otro: https://x.com/otro/status/999" in out
+        assert "Titulo: Nota de ejemplo" in out
+        assert "Resumen normalizado de la fuente." in out
+
+
+class TestSendTelegram:
+    def test_send_telegram_divide_por_parte_y_usa_markdown(self, monkeypatch):
+        import informativo_raw.publisher.formatear_investigacion as fi
+
+        monkeypatch.setenv("TELEGRAM_TOKEN", "tok123")
+        monkeypatch.setenv("TELEGRAM_CHAT_ID", "-100999")
+        mock_resp = MagicMock()
+        mock_resp.json.return_value = {"ok": True}
+
+        with patch("requests.post", return_value=mock_resp) as mock_post:
+            ok = fi.send_telegram("Parte uno\n---PARTE---\n\n---PARTE---\nParte dos")
+
+        assert ok is True
+        assert mock_post.call_count == 2
+        first_call = mock_post.call_args_list[0]
+        second_call = mock_post.call_args_list[1]
+        assert first_call.kwargs["timeout"] == 30
+        assert first_call.kwargs["json"]["parse_mode"] == "Markdown"
+        assert first_call.kwargs["json"]["text"] == "Parte uno"
+        assert second_call.kwargs["json"]["text"] == "Parte dos"
+
+    def test_send_telegram_api_error_devuelve_false(self, monkeypatch):
+        import informativo_raw.publisher.formatear_investigacion as fi
+
+        monkeypatch.setenv("TELEGRAM_TOKEN", "tok123")
+        monkeypatch.setenv("TELEGRAM_CHAT_ID", "-100999")
+        mock_resp = MagicMock()
+        mock_resp.json.return_value = {"ok": False, "description": "Bad Request"}
+
+        with patch("requests.post", return_value=mock_resp):
+            assert fi.send_telegram("Hola") is False

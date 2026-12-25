@@ -82,7 +82,7 @@ def _es_contenido_completo(text: str) -> bool:
     return True
 
 
-def _extraer_jsonld(html: str) -> dict | None:
+def _extraer_jsonld(html: str) -> dict | list | None:
     """Extrae el primer bloque JSON-LD de la página."""
     m = re.search(
         r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>',
@@ -179,8 +179,18 @@ def _try_jsonld(url: str) -> str | None:
     if not data:
         return None
 
-    # Buscar articleBody en el JSON-LD principal o en @graph
-    for obj in [data] + data.get("@graph", []):
+    # Buscar articleBody en el JSON-LD principal (dict o lista) y en @graph
+    items = data if isinstance(data, list) else [data]
+    candidates = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        candidates.append(item)
+        graph = item.get("@graph")
+        if isinstance(graph, list):
+            candidates.extend(node for node in graph if isinstance(node, dict))
+
+    for obj in candidates:
         body = obj.get("articleBody")
         if body and isinstance(body, str) and len(body) > MIN_CONTENT_CHARS:
             return body.strip()

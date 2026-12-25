@@ -4,10 +4,13 @@
 Uso:
     cd ~/informativo-raw
     source .venv/bin/activate
-    python3 scripts/backfill_classification.py
+    python -m informativo_raw.scripts.backfill_classification
 """
 
+from contextlib import closing
+import json
 import logging
+import sqlite3
 import sys
 import time
 
@@ -27,8 +30,7 @@ def main():
     store = SqliteStore(DB_PATH)
 
     # Buscar artículos sin clasificar
-    import sqlite3
-    with sqlite3.connect(DB_PATH) as conn:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.row_factory = sqlite3.Row
         cur = conn.execute(
             "SELECT id, title, preview, source, category, url FROM articles "
@@ -51,6 +53,9 @@ def main():
     for i, row in enumerate(rows, start=1):
         try:
             classification = classify_article(row)
+            # classify_article devuelve JSON string y update_classification vuelve a serializar.
+            if isinstance(classification, str):
+                classification = json.loads(classification)
             store.update_classification(row["id"], classification)
             ok += 1
             if i % 50 == 0:

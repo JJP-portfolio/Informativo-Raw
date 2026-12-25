@@ -271,3 +271,63 @@ class TestMain:
 
         # Fase 2 debe ejecutarse
         mock_fetch.assert_called_once()
+
+
+class TestConnectionClosing:
+    """Verifica cierre de conexiones SQLite incluso con dry_run=True o errores."""
+
+    @patch("informativo_raw.batch_enrich_previews.preview_utils.fetch_and_enrich", return_value="Preview nuevo")
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
+    def test_enrich_by_fetch_dry_run_cierra_conexion(self, mock_connect, mock_fetch):
+        from informativo_raw.batch_enrich_previews import enrich_by_fetch
+
+        mock_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = ("https://ejemplo.com", "")
+        mock_conn.cursor.return_value = mock_cursor
+        mock_connect.return_value = mock_conn
+
+        result = enrich_by_fetch([1], dry_run=True)
+        assert result == {1: True}
+        mock_conn.close.assert_called_once()
+
+    @patch("informativo_raw.batch_enrich_previews.sqlite3.connect")
+    def test_enrich_by_fetch_error_cierra_conexion(self, mock_connect):
+        import sqlite3
+        from informativo_raw.batch_enrich_previews import enrich_by_fetch
+
+        mock_conn = MagicMock()
+        mock_conn.cursor.side_effect = sqlite3.Error("boom")
+        mock_connect.return_value = mock_conn
+
+        result = enrich_by_fetch([1], dry_run=True)
+        assert result == {1: False}
+        mock_conn.close.assert_called_once()
+
+    @patch("informativo_raw.sources.preview_matcher.buscar_match_en_db", return_value="Preview matcheado")
+    @patch("informativo_raw.sources.preview_matcher.sqlite3.connect")
+    def test_procesar_articulos_dry_run_cierra_conexion(self, mock_connect, mock_match):
+        from informativo_raw.sources.preview_matcher import procesar_articulos
+
+        mock_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = (1, "ANRED", "Título de prueba", "")
+        mock_conn.cursor.return_value = mock_cursor
+        mock_connect.return_value = mock_conn
+
+        result = procesar_articulos([1], dry_run=True)
+        assert result == {1: True}
+        mock_conn.close.assert_called_once()
+
+    @patch("informativo_raw.sources.preview_matcher.sqlite3.connect")
+    def test_procesar_articulos_error_cierra_conexion(self, mock_connect):
+        import sqlite3
+        from informativo_raw.sources.preview_matcher import procesar_articulos
+
+        mock_conn = MagicMock()
+        mock_conn.cursor.side_effect = sqlite3.Error("boom")
+        mock_connect.return_value = mock_conn
+
+        result = procesar_articulos([1], dry_run=True)
+        assert result == {1: False}
+        mock_conn.close.assert_called_once()

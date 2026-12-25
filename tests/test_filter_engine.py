@@ -315,6 +315,25 @@ def test_ia_normal():
     assert score < 0.6, f"Score esperado < 0.6, got {score}"
 
 
+def test_ia_excepcion_no_matchea_substrings_pasado_acusado():
+    a = _art(
+        title="Es importante destacar que el pasado fue usado por el acusado",
+        preview="Cabe mencionar que el procesado no obstante sostiene una narrativa genérica.",
+        source="ELDESTAPE",
+    )
+    score = es_posible_ia(a)
+    assert score > 0.0, "Palabras como 'pasado'/'acusado'/'procesado' no deben activar la excepción de funcionarios"
+
+
+def test_ia_excepcion_si_matchea_funcionario_real():
+    a = _art(
+        title="Es importante destacar que el pasado discurso de Bullrich",
+        preview="Cabe mencionar que no obstante es fundamental considerar lo señalado.",
+        source="ELDESTAPE",
+    )
+    assert es_posible_ia(a) == 0.0
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # es_propaganda
 # ══════════════════════════════════════════════════════════════════════════════

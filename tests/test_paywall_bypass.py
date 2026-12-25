@@ -227,6 +227,31 @@ class TestTryJsonld:
         assert result is not None
         assert "contenido en graph" in result
 
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
+    def test_con_lista_jsonld_y_no_dicts(self, mock_get):
+        data = json.dumps([
+            "elemento suelto",
+            None,
+            {"@type": "WebSite", "name": "Diario"},
+            {"@type": "NewsArticle", "articleBody": "  " + "contenido en lista " * 30},
+        ])
+        html = f'<script type="application/ld+json">{data}</script>'
+        mock_get.return_value = MockResponse(html)
+        result = _try_jsonld("https://ejemplo.com/articulo")
+        assert result is not None
+        assert result.startswith("contenido en lista")
+
+    @patch("informativo_raw.publisher.paywall_bypass.requests.get")
+    def test_con_graph_con_no_dicts(self, mock_get):
+        data = json.dumps([
+            {"@graph": [123, "invalido", {"articleBody": "contenido en graph lista " * 30}]}
+        ])
+        html = f'<script type="application/ld+json">{data}</script>'
+        mock_get.return_value = MockResponse(html)
+        result = _try_jsonld("https://ejemplo.com/articulo")
+        assert result is not None
+        assert "contenido en graph lista" in result
+
 
 # ══════════════════════════════════════════════════════════
 #  _try_nextjs_data

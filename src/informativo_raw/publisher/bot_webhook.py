@@ -13,6 +13,8 @@ Configuración vía environ:
                       (ej: https://midominio.com/webhook)
 """
 
+from __future__ import annotations
+
 import json
 import logging
 import os
@@ -48,6 +50,7 @@ def load_token() -> str:
 
 # Importar bot handlers
 from informativo_raw.publisher.bot_suscripciones import (
+    COMPROBANTES_DIR,
     init_db,
     start,
     activar,
@@ -73,6 +76,7 @@ async def get_app() -> Application:
         return _app_instance
 
     init_db()
+    os.makedirs(COMPROBANTES_DIR, exist_ok=True)
     token = load_token()
 
     from telegram.request import HTTPXRequest

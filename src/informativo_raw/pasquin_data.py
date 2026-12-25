@@ -145,6 +145,9 @@ def _sin_tildes(texto: str) -> str:
     )
 
 
+_ZONA_OESTE_PARTIDOS_NORM = {_sin_tildes(p).lower() for p in ZONA_OESTE_PARTIDOS}
+
+
 _PROVINCIAS_INTERIOR = sorted(
     (
         _sin_tildes(nombre)
@@ -406,7 +409,7 @@ def _motivo_descarte(articulo: dict, check_femicidio: bool = True) -> str | None
     # Europa Press: solo política/conflicto (fallback por contenido sin IPTC).
     if source == "EUROPAPRESS":
         cls = _parse_classification(articulo)
-        categoria = (cls.get("topic", {}).get("categoria") or "").lower()
+        categoria = _sin_tildes(cls.get("topic", {}).get("categoria") or "").lower()
         if not any(k in categoria for k in ["politica", "geopolitica", "conflicto"]):
             if not PAISES_RELEVANTES.search(texto) and not es_geopolitica(articulo):
                 return "otros_filtros_editoriales"
@@ -633,9 +636,9 @@ def clasificar_articulo(articulo: dict) -> str:
         return "INTERNACIONALES"
 
     geo = cls.get("geo", {})
-    partido = (geo.get("partido") or geo.get("localidad") or "").strip()
+    partido = _sin_tildes((geo.get("partido") or geo.get("localidad") or "").strip()).lower()
 
-    if partido in ZONA_OESTE_PARTIDOS:
+    if partido in _ZONA_OESTE_PARTIDOS_NORM:
         return "ZONA OESTE"
 
     # ── 4. Fallback por fuente (solo si el contenido no clasificó) ──
@@ -1190,6 +1193,8 @@ def main():
                         help="Override manual de secciones. JSON: {\"id\": \"SECCION\", ...}. "
                              "Ej: '{\"58411\": \"NACIONALES\", \"58398\": \"NACIONALES\"}'")
     args = parser.parse_args()
+    if args.feedback and not args.ids:
+        parser.error("--feedback requiere --ids")
     if args.review_batch:
         args.review = True
     perfil_efectivo = "comunitario" if args.alt_first else args.perfil
@@ -1233,15 +1238,17 @@ def main():
         raw_articles = fetch_articles_by_ids(candidate_ids)
         if not args.approve_ids:
             args.review = True
-    elif args.feedback == "keep":
-        if args.ids:
-            kept = fetch_articles_by_ids([int(x.strip()) for x in args.ids.split(",") if x.strip()])
-        else:
-            kept = articles
-        for a in kept:
+    elif args.feedback in ("keep", "discard"):
+        feedback_ids = [int(x.strip()) for x in args.ids.split(",") if x.strip()]
+        feedback_articles = fetch_articles_by_ids(feedback_ids)
+        was_discarded = args.feedback == "discard"
+        for a in feedback_articles:
             source = a.get("source", "").upper()
-            update_source_confidence(source, was_discarded=False)
-            print(f"  📈 Confianza: {source} ganó un punto (artículo {a['id']} retenido)", file=sys.stderr)
+            update_source_confidence(source, was_discarded=was_discarded)
+            if was_discarded:
+                print(f"  📉 Confianza: {source} perdió un punto (artículo {a['id']} descartado)", file=sys.stderr)
+            else:
+                print(f"  📈 Confianza: {source} ganó un punto (artículo {a['id']} retenido)", file=sys.stderr)
 
     if args.expand:
         _do_expand(args.expand)

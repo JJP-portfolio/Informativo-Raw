@@ -5,6 +5,7 @@ from informativo_raw.classifier.geo_data import GEO_AR
 
 # ── spaCy NER (optional, graceful degradation) ──────────────────────────
 
+_SPACY_UNAVAILABLE = object()
 _nlp = None
 
 
@@ -16,8 +17,8 @@ def _get_nlp():
             import spacy
             _nlp = spacy.load("es_core_news_sm")
         except (ImportError, OSError):
-            _nlp = None
-    return _nlp
+            _nlp = _SPACY_UNAVAILABLE
+    return None if _nlp is _SPACY_UNAVAILABLE else _nlp
 
 
 def _ner_geo_entities(text: str) -> list[dict]:
@@ -46,9 +47,12 @@ def _normalize(text: str) -> str:
     return text.lower()
 
 
-def _keywords(text: str) -> list[str]:
-    norm = _normalize(text)
-    return re.findall(r"[a-zA-Z]+", norm)
+def _match_phrase(norm_text: str, lookup: dict[str, dict]) -> dict | None:
+    """Busca la frase normalizada más larga con límites de palabra."""
+    for phrase in sorted(lookup, key=len, reverse=True):
+        if re.search(r"\b" + re.escape(phrase) + r"\b", norm_text):
+            return lookup[phrase]
+    return None
 
 
 # Module-level cached lookup indexes (built once on first use)
@@ -177,8 +181,8 @@ def classify_geo(title: str, preview: str, source: str) -> dict:
                 ner_result["iso_provincia"] = GEO_AR["provincias"][prov]
         return ner_result
 
-    # ── Strategy 2: Keyword matching (usando cache module-level) ──────
-    words = set(_keywords(text))
+    # ── Strategy 2: Phrase matching (usando cache module-level) ────────
+    norm_text = _normalize(text)
 
     result = {
         "nivel": base.get("nivel", "mundo"),
@@ -187,11 +191,7 @@ def classify_geo(title: str, preview: str, source: str) -> dict:
 
     localidades_rev, partidos_rev, provincias_rev = _build_lookup_indexes()
 
-    found_localidad = None
-    for word in words:
-        if word in localidades_rev:
-            found_localidad = localidades_rev[word]
-            break
+    found_localidad = _match_phrase(norm_text, localidades_rev)
 
     if found_localidad:
         result["nivel"] = "localidad"
@@ -204,11 +204,7 @@ def classify_geo(title: str, preview: str, source: str) -> dict:
             result["iso_provincia"] = GEO_AR["provincias"][prov]
         return result
 
-    found_partido = None
-    for word in words:
-        if word in partidos_rev:
-            found_partido = partidos_rev[word]
-            break
+    found_partido = _match_phrase(norm_text, partidos_rev)
 
     if found_partido:
         result["nivel"] = min(result["nivel"], "partido", key=_nivel_order)
@@ -218,13 +214,12 @@ def classify_geo(title: str, preview: str, source: str) -> dict:
         result["iso_provincia"] = found_partido["iso"]
         return result
 
-    for word in words:
-        if word in provincias_rev:
-            info = provincias_rev[word]
-            result["nivel"] = min(result["nivel"], "provincia", key=_nivel_order)
-            result["provincia"] = info["provincia"]
-            result["iso_provincia"] = info["iso"]
-            return result
+    found_provincia = _match_phrase(norm_text, provincias_rev)
+    if found_provincia:
+        result["nivel"] = min(result["nivel"], "provincia", key=_nivel_order)
+        result["provincia"] = found_provincia["provincia"]
+        result["iso_provincia"] = found_provincia["iso"]
+        return result
 
     # ── Strategy 3: Source-level fallback ────────────────────────────
     if base.get("partido"):

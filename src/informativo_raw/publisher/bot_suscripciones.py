@@ -46,7 +46,7 @@ COMPROBANTES_DIR = os.path.join(BASE_DIR, "comprobantes")
 ADMIN_FILE = os.path.join(BASE_DIR, "admin_chat_id.txt")
 
 # ── Config ───────────────────────────────────────────────────────────────────
-ADMIN_USERNAME = "ADMIN_USERNAME"      # @admin, configurable
+ADMIN_USERNAME = os.environ.get("INFORMATIVO_ADMIN_USERNAME", "").lstrip("@").lower()
 MP_ALIAS = "MP_ALIAS_PLACEHOLDER"         # alias de Mercado Pago
 NEWSLETTER_INFO = (
     "Newsletter para Gente BIP (Bery Important People) "
@@ -176,8 +176,8 @@ def es_frase_magica(texto: str) -> bool:
         f = _normalize(frase)
         if t == f:
             return True
-        # Una contenida en la otra (permite palabras extra)
-        if f in t or t in f:
+        # Frase mágica contenida en el texto (permite palabras extra)
+        if f in t:
             return True
         # Match aproximado
         if abs(len(t) - len(f)) <= 5 and t.startswith(f[:8]) and t.endswith(f[-8:]):
@@ -405,7 +405,14 @@ def is_admin(update: Update) -> bool:
     user = update.effective_user
     if not user:
         return False
-    return user.username and user.username.lower() == ADMIN_USERNAME
+    admin_chat_id = load_admin_chat_id()
+    if admin_chat_id is not None and user.id == admin_chat_id:
+        return True
+    return bool(
+        ADMIN_USERNAME
+        and user.username
+        and user.username.lower() == ADMIN_USERNAME
+    )
 
 
 async def _notify_admin_async(context, text: str, parse_mode: str = "Markdown"):

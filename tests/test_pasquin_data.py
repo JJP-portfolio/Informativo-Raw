@@ -1326,3 +1326,82 @@ def test_motivo_descarte_y_diagnosticar_descartes_unificados():
         assert _motivo_descarte(dict(art)) == motivo
         assert es_articulo_valido(dict(art)) is False
         assert art == copias[motivo]
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Regresión Fase 3: --feedback, tildes en categorías/ZO, section_override
+# ══════════════════════════════════════════════════════════════════════════════
+
+@pytest.mark.parametrize("feedback_val", ["keep", "discard"])
+def test_feedback_sin_ids_lanza_error_claro(feedback_val, capsys):
+    """--feedback sin --ids debe fallar con mensaje claro de argparse, no UnboundLocalError."""
+    import informativo_raw.pasquin_data as pasquin_data
+
+    with patch("sys.argv", ["pasquin_data.py", "--feedback", feedback_val, "--limit", "1"]):
+        with pytest.raises(SystemExit) as exc:
+            pasquin_data.main()
+
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "--feedback requiere --ids" in err
+
+
+def test_feedback_discard_con_ids_actualiza_confianza():
+    """--feedback discard con --ids debe descontar confianza igual que --exclude."""
+    import informativo_raw.pasquin_data as pasquin_data
+
+    art = _art(id_num=99, source="INFONEWS", title="Nota descartada", preview="Preview válido con más de cincuenta caracteres de extensión.")
+    with patch("sys.argv", ["pasquin_data.py", "--feedback", "discard", "--ids", "99", "--json"]), \
+         patch("informativo_raw.pasquin_data.fetch_articles_by_ids", return_value=[art]), \
+         patch("informativo_raw.pasquin_data.update_source_confidence") as mock_upd:
+        pasquin_data.main()
+
+    mock_upd.assert_called_once_with("INFONEWS", was_discarded=True)
+
+
+def test_europapress_categoria_con_tildes_politica_geopolitica():
+    """Categoría 'política / geopolítica' debe matchear aunque la lista no tenga tildes."""
+    from informativo_raw.pasquin_data import es_articulo_valido
+
+    art = _art(
+        source="EUROPAPRESS",
+        title="Las autoridades anunciaron cambios impositivos para el sector industrial",
+        preview="El paquete regulatorio modificará los tributos vigentes desde el próximo trimestre en toda la región.",
+        classification='{"topic": {"categoria": "política / geopolítica"}}',
+    )
+    assert es_articulo_valido(art) is True
+
+
+@pytest.mark.parametrize("partido", ["Morón", "Ituzaingó"])
+def test_clasificar_geo_partido_con_tildes_zona_oeste(partido):
+    """cls.geo.partido con tildes ('Morón', 'Ituzaingó') debe matchear ZONA_OESTE_PARTIDOS."""
+    import json
+
+    art = _art(
+        source="CLARIN",
+        title="Reclamo en el edificio municipal por demoras administrativas",
+        preview="Los contribuyentes aguardaron varias horas en la sede central para realizar trámites.",
+        classification=json.dumps({"geo": {"partido": partido}}, ensure_ascii=False),
+    )
+    assert clasificar_articulo(art) == "ZONA OESTE"
+
+
+def test_armar_sections_normaliza_section_override():
+    """section_override debe resolver variantes con espacio, '/' y '_' a las claves reales."""
+    arts = [
+        _art(id_num=1, title="Nota A", source="NA"),
+        _art(id_num=2, title="Nota B", source="NA"),
+        _art(id_num=3, title="Nota C", source="NA"),
+        _art(id_num=4, title="Nota D", source="NA"),
+    ]
+    override = {
+        "1": "ZONA OESTE",
+        "2": "zona_oeste",
+        "3": "PROVINCIAL / AMBA",
+        "4": "provincial_amba",
+    }
+    sections = armar_sections(arts, section_override=override)
+    assert [a["id"] for a in sections["ZONA OESTE"]] == [1, 2]
+    assert [a["id"] for a in sections["PROVINCIAL_AMBA"]] == [3, 4]
+    assert "ZONA_OESTE" not in sections
+    assert "PROVINCIAL___AMBA" not in sections

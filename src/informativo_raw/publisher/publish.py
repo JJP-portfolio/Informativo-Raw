@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publica el pasquin: Telegram + archivo + GitHub Pages."""
 
+import html
 import os
 import sys
 import subprocess
@@ -226,13 +227,15 @@ def archive_pasquin(text, date_str):
 
 def update_docs(text, date_str):
     os.makedirs(DOCS_DIR, exist_ok=True)
+    escaped_date = html.escape(date_str)
+    escaped_text = html.escape(text)
 
-    html = f"""<!DOCTYPE html>
+    page_html = f"""<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>INFORMATIVORAW — {date_str}</title>
+<title>INFORMATIVORAW — {escaped_date}</title>
 <style>
   body {{
     font-family: 'Courier New', Courier, monospace;
@@ -273,7 +276,7 @@ def update_docs(text, date_str):
   &middot;
   <a href="archivo/">Archivo histórico</a>
 </div>
-{text}
+{escaped_text}
 <div class="footer">
   INFORMATIVORAW — <a href="https://github.com/jonathanjavierpietracci/informativo-raw-portfolio">GitHub</a>
 </div>
@@ -282,7 +285,7 @@ def update_docs(text, date_str):
 
     index_path = os.path.join(DOCS_DIR, "index.html")
     with open(index_path, "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write(page_html)
     logger.info("Página actualizada: %s", index_path)
 
     return index_path
@@ -413,7 +416,7 @@ def validar_pasquin(text: str) -> bool:
                 "\U0001f50d",            # 🔍 VERIFICACION
                 "\U0001f4f0",            # 📰 GENERAL
             ])
-            for line in lines
+            for line in lines[1:]
         )
         if not tiene_secciones:
             logger.error("borrador.txt no contiene secciones con emojis")
@@ -465,6 +468,40 @@ def main():
         print(f"\n--- {len(pasquin_text)} caracteres ---")
         return
 
+    # --- 1b) Segundo mensaje (clima + fuentes + cierre ANCLA) ---
+    segundo_text = ""
+    if os.path.exists(SEGUNDO_MENSAJE_PATH):
+        with open(SEGUNDO_MENSAJE_PATH, "r", encoding="utf-8") as f:
+            segundo_text = f.read().strip()
+    # Fallback: cierre.txt legacy
+    if not segundo_text and os.path.exists(CIERRE_PATH):
+        with open(CIERRE_PATH, "r", encoding="utf-8") as f:
+            segundo_text = f.read().strip()
+    # Auto-generar si no hay segundo mensaje (issue #10)
+    if not segundo_text:
+        try:
+            from informativo_raw.publisher.clima_smn import generar_bloque_clima
+            from informativo_raw.publisher.formatear_utils import render_cierre_ancla
+
+            clima = generar_bloque_clima()
+            if clima:
+                segundo_text = "\n".join([clima, "\u2501" * 37, "", render_cierre_ancla()])
+                logger.info("Segundo mensaje auto-generado desde clima_smn.py")
+        except Exception as e:
+            logger.warning("No se pudo auto-generar segundo mensaje: %s", e)
+
+    # Gate HITL antes de tocar Telegram o archivos.
+    authorization = HitlStore(DB_PATH).authorize_publish(
+        pasquin_text, segundo_text,
+    )
+    if not authorization:
+        logger.error(
+            "Publicación bloqueada: no existe una aprobación HITL válida "
+            "para este paquete."
+        )
+        logger.error("Generá el borrador desde pasquin_data.py --review.")
+        sys.exit(1)
+
     today = datetime.now()
     date_str = format_date_es(today)
     date_iso = today.strftime("%Y-%m-%d")
@@ -490,39 +527,6 @@ def main():
         respuesta = input("  ¿Querés continuar igual (archivar + git)? [s/N]: ")
         if respuesta.lower() != "s":
             sys.exit(1)
-
-    # --- 2b) Segundo mensaje (clima + fuentes + cierre ANCLA) ---
-    segundo_text = ""
-    if os.path.exists(SEGUNDO_MENSAJE_PATH):
-        with open(SEGUNDO_MENSAJE_PATH, "r", encoding="utf-8") as f:
-            segundo_text = f.read().strip()
-    # Fallback: cierre.txt legacy
-    if not segundo_text and os.path.exists(CIERRE_PATH):
-        with open(CIERRE_PATH, "r", encoding="utf-8") as f:
-            segundo_text = f.read().strip()
-    # Auto-generar si no hay segundo mensaje (issue #10)
-    if not segundo_text:
-        try:
-            from informativo_raw.publisher.clima_smn import generar_bloque_clima
-            from informativo_raw.publisher.formatear_utils import render_cierre_ancla
-
-            clima = generar_bloque_clima()
-            if clima:
-                segundo_text = "\n".join([clima, "\u2501" * 37, "", render_cierre_ancla()])
-                logger.info("Segundo mensaje auto-generado desde clima_smn.py")
-        except Exception as e:
-            logger.warning("No se pudo auto-generar segundo mensaje: %s", e)
-
-    authorization = HitlStore(DB_PATH).authorize_publish(
-        pasquin_text, segundo_text,
-    )
-    if not authorization:
-        logger.error(
-            "Publicación bloqueada: no existe una aprobación HITL válida "
-            "para este paquete."
-        )
-        logger.error("Generá el borrador desde pasquin_data.py --review.")
-        sys.exit(1)
 
     if segundo_text:
         segundo_ok = send_telegram(token, chat_id, segundo_text)

@@ -808,18 +808,18 @@ def es_posible_ia(articulo: dict) -> float:
 
     # Excepción: contenido con nombres de funcionarios públicos = probablemente real
     if re.search(
-        r"(milei|adorni|kicillof|macri|bullrich|petri|"
+        r"\b(?:milei|adorni|kicillof|macri|bullrich|petri|"
         r"caputo|larreta|ritondo|pullaro|jalil|quintero|"
-        r"katopodis|tolosa paz|de pedro|fernández\s+(alberto|aníbal)|"
+        r"katopodis|tolosa paz|de pedro|fernández\s+(?:alberto|aníbal)|"
         r"mass|grabois|moyano|baradel|"
         r"frigerio|bordet|eschi|valdés|"
         r"saenz|sad|suárez|corbacho|zorreguieta|"
         r"latorre|borrego|carrió|lousteau|"
-        r"fujimori|keiko|bukele|lula\b|maduro|"
+        r"fujimori|keiko|bukele|lula|maduro|"
         r"trump|biden|putin|xi jinping|macron|scholz|"
-        r"milei\s+(vet[oó]|firm[óo]|anunci[óo]|confirm[óo]|respald[óo])|"
+        r"milei\s+(?:vet[oó]|firm[óo]|anunci[óo]|confirm[óo]|respald[óo])|"
         r"presidente\s+argentino|presidenta\s+argentina|"
-        r"presidente\s+de\s+argentina)",
+        r"presidente\s+de\s+argentina)\b",
         texto, re.I):
         return 0.0
 

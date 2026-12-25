@@ -75,6 +75,22 @@ TIER_INFOBAE = {"INFOBAE"}
 TIER_SECUNDARIAS = {"RT", "SPUTNIK"}
 TIER_FACTCHECK = {"CHEQUEADO"}
 
+# Se scrapean y archivan pero no entran al pasquín hasta decisión editorial.
+FUENTES_SOLO_ARCHIVO = frozenset({
+    "BLOOMBERG_ECONOMICS",
+    "BLOOMBERG_MARKETS",
+    "CGTN",
+    "CONSORTIUMNEWS",
+    "DEMOCRACYNOW",
+    "GLOBALVOICES",
+    "MINTPRESS",
+    "PANAPRESS",
+    "TELEPUBLICA_SUR",
+    "THEGRAYZONE",
+    "UPI",
+    "YONHAP",
+})
+
 # ── Grupos económicos (penalización por conglomerado) ──────────────────
 # Dos fuentes del mismo grupo cuentan como 1 para el límite por fuente.
 # Si no están listadas, se tratan como grupo independiente (default).

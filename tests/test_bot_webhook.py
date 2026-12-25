@@ -47,3 +47,37 @@ class TestTokenLoading:
         """TELEGRAM_TOKEN env var tiene prioridad."""
         token = bot_webhook.load_token()
         assert token == "env_token_abc"
+
+
+@pytest.mark.skipif(not HAS_FASTAPI, reason="fastapi no instalado")
+class TestGetAppAndAnnotations:
+    def test_anotaciones_diferidas(self):
+        assert isinstance(bot_webhook.__annotations__.get("_app_instance"), str)
+        assert bot_webhook.__annotations__["_app_instance"] == "Application | None"
+
+    def test_get_app_crea_comprobantes_dir(self, tmp_path, monkeypatch):
+        import asyncio
+        from unittest.mock import AsyncMock
+
+        comprobantes_dir = tmp_path / "comprobantes"
+        assert not comprobantes_dir.exists()
+
+        fake_app = MagicMock()
+        fake_app.initialize = AsyncMock()
+        fake_builder = MagicMock()
+        fake_builder.token.return_value = fake_builder
+        fake_builder.request.return_value = fake_builder
+        fake_builder.build.return_value = fake_app
+
+        monkeypatch.setattr(bot_webhook, "_app_instance", None)
+        monkeypatch.setattr(bot_webhook, "COMPROBANTES_DIR", str(comprobantes_dir))
+        monkeypatch.setattr(bot_webhook, "init_db", MagicMock())
+        monkeypatch.setattr(bot_webhook, "load_token", MagicMock(return_value="tok"))
+        monkeypatch.setattr(bot_webhook.Application, "builder", MagicMock(return_value=fake_builder))
+
+        result = asyncio.run(bot_webhook.get_app())
+
+        assert result is fake_app
+        assert comprobantes_dir.is_dir()
+        fake_app.initialize.assert_awaited_once()
+

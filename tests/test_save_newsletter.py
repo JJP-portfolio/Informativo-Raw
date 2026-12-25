@@ -100,3 +100,12 @@ class TestSaveNewsletter:
                 assert meta["tipo"] == "pasquin"
         finally:
             sys.stdin = sys.__stdin__
+
+    def test_archive_dir_apunta_a_docs_archivo(self):
+        """ARCHIVE_DIR debe vivir en <PROJECT_ROOT>/docs/archivo, no dentro de src/."""
+        from informativo_raw.config import PROJECT_ROOT
+        import informativo_raw.save_newsletter as save_newsletter
+
+        expected = os.path.join(str(PROJECT_ROOT), "docs", "archivo")
+        assert save_newsletter.ARCHIVE_DIR == expected
+        assert os.path.join("src", "informativo_raw", "archivo") not in save_newsletter.ARCHIVE_DIR

@@ -169,5 +169,96 @@ def test_load_admin_chat_id_none_if_empty_file(mock_admin_files):
         f.write("")
     assert load_admin_chat_id() is None
 
+
+class TestIsAdmin:
+    def _make_update(self, user_id=1, username=None):
+        update = MagicMock()
+        update.effective_user = MagicMock(id=user_id, username=username)
+        return update
+
+    def test_sin_usuario(self, mock_admin_files):
+        import informativo_raw.publisher.bot_suscripciones as bs
+
+        update = MagicMock()
+        update.effective_user = None
+        assert bs.is_admin(update) is False
+
+    def test_match_por_chat_id_numerico(self, mock_admin_files, monkeypatch):
+        import informativo_raw.publisher.bot_suscripciones as bs
+
+        monkeypatch.setattr(bs, "ADMIN_USERNAME", "")
+        save_admin_chat_id(4242)
+        assert bs.is_admin(self._make_update(user_id=4242, username="cualquiera")) is True
+
+    def test_username_vacio_no_autoriza(self, mock_admin_files, monkeypatch):
+        import informativo_raw.publisher.bot_suscripciones as bs
+
+        monkeypatch.setattr(bs, "ADMIN_USERNAME", "")
+        assert bs.is_admin(self._make_update(user_id=99, username="")) is False
+        assert bs.is_admin(self._make_update(user_id=99, username="admin")) is False
+
+    def test_username_distinto_no_autoriza(self, mock_admin_files, monkeypatch):
+        import informativo_raw.publisher.bot_suscripciones as bs
+
+        monkeypatch.setattr(bs, "ADMIN_USERNAME", "miadmin")
+        assert bs.is_admin(self._make_update(user_id=99, username="otro")) is False
+
+    def test_username_igual_case_insensitive_autoriza(self, mock_admin_files, monkeypatch):
+        import informativo_raw.publisher.bot_suscripciones as bs
+
+        monkeypatch.setattr(bs, "ADMIN_USERNAME", "miadmin")
+        assert bs.is_admin(self._make_update(user_id=99, username="MiAdmin")) is True
+
+
+class TestEsFraseMagica:
+    def test_substrings_cortos_rechazados(self):
+        assert es_frase_magica("no") is False
+        assert es_frase_magica("a") is False
+        assert es_frase_magica("es") is False
+        assert es_frase_magica("") is False
+        assert es_frase_magica("   ") is False
+
+    def test_frases_reales_aceptadas(self):
+        assert es_frase_magica("es todo lo que tengo") is True
+        assert es_frase_magica("Hola, es al único monto que llegó!") is True
+        assert es_frase_magica("Perdón pero no puedo pagar más.") is True
+
+
+class TestGetTier:
+    @pytest.mark.parametrize(
+        "monto,esperado",
+        [
+            (-10, 1),
+            (0, 1),
+            (1, 1),
+            (100, 1),
+            (101, 2),
+            (500, 2),
+            (501, 3),
+            (1000, 3),
+            (1001, 4),
+            (1500, 4),
+            (1501, 5),
+            (2599, 5),
+            (2600, 6),
+            (5000, 6),
+        ],
+    )
+    def test_limites_tiers(self, monto, esperado):
+        assert get_tier(monto) == esperado
+
+
+class TestGetTierMessage:
+    @pytest.mark.parametrize("tier", [1, 2, 3, 4])
+    def test_tiers_1_a_4_incluyen_pie(self, tier):
+        msg = get_tier_message(tier)
+        assert msg
+        assert "papita pa'l loro" in msg
+
+    @pytest.mark.parametrize("tier", [5, 6])
+    def test_tiers_5_y_6_devuelven_vacio(self, tier):
+        assert get_tier_message(tier) == ""
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

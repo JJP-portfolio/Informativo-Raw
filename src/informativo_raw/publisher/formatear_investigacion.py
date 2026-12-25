@@ -24,6 +24,7 @@ import sys
 import os
 import json
 import re
+import requests
 
 # ── Imports locales ────────────────────────────────────────────────
 from informativo_raw.publisher.fxtwitter import fetch_thread as _fetch_thread
@@ -33,6 +34,7 @@ from informativo_raw.publisher.fxtwitter import normalize_tweet as _normalize_tw
 from informativo_raw.publisher.ocr import ocr
 from informativo_raw.publisher.media import process_linked_tweets, download_image
 from informativo_raw.publisher.fetch_sources import process_sources
+from informativo_raw.publisher.formatear_utils import render_cierre_ancla
 from informativo_raw.publisher.investigacion_texto import (
     URL_REGEX as _URL_REGEX,
     extract_x_urls as _extract_x_urls,
@@ -263,6 +265,33 @@ def _build_findings(thread: list[dict], all_text: str) -> str:
     return "\n\n".join(paragraphs) if paragraphs else ""
 
 
+def _build_linked_section(
+    linked_texts: list[str] | None = None,
+    transcriptions: list[str] | None = None,
+) -> str:
+    """Construye el bloque de tweets linkeados y sus transcripciones."""
+    items: list[str] = []
+    for raw in linked_texts or []:
+        clean = " ".join(raw.split())
+        if clean:
+            items.append(clean)
+    for raw in transcriptions or []:
+        if "Transcripción @" in raw:
+            clean = " ".join(raw.split())
+            if clean:
+                items.append(clean)
+
+    if not items:
+        return ""
+
+    lines = ["**🔗 Tweets linkeados**", ""]
+    for item in items:
+        if len(item) > 250:
+            item = item[:247].rstrip() + "..."
+        lines.append(f"• {item}")
+    return "\n".join(lines)
+
+
 def _build_sources(thread: list[dict],
                    source_data: dict | None = None) -> str:
     """Lista de fuentes del hilo + externas."""
@@ -441,16 +470,7 @@ def build_informe(
     # ── FOOTER ─────────────────────────────────────────────────────
     lines.append("—")
     lines.append("")
-    lines.append("📢 INFORMATIVORAW")
-    lines.append("Información cruda para gente cocida")
-    lines.append("")
-    lines.append("🔗 Telegram: t.me/INFORMATIVORAW")
-    lines.append("📱 WhatsApp: https://chat.whatsapp.com/INFORMATIVORAW")
-    lines.append("")
-    lines.append("Reproduzca esta información, compártala, reenvíela, "
-                 "póngala a circular por todos los medios a su alcance.")
-    lines.append("Nueve de cada diez están esperando este informativo.")
-    lines.append("El terror se basa en la incomunicación. Rompa el aislamiento.")
+    lines.append(render_cierre_ancla())
 
     full_text = "\n".join(lines)
 
@@ -755,16 +775,7 @@ def build_cronica(
     # ── Footer ──
     lines.append("—")
     lines.append("")
-    lines.append("📢 INFORMATIVORAW")
-    lines.append("Información cruda para gente cocida")
-    lines.append("")
-    lines.append("🔗 Telegram: t.me/INFORMATIVORAW")
-    lines.append("📱 WhatsApp: https://chat.whatsapp.com/INFORMATIVORAW")
-    lines.append("")
-    lines.append("Reproduzca esta información, compártala, reenvíela, "
-                 "póngala a circular por todos los medios a su alcance.")
-    lines.append("Nueve de cada diez están esperando este informativo.")
-    lines.append("El terror se basa en la incomunicación. Rompa el aislamiento.")
+    lines.append(render_cierre_ancla())
 
     return _particionar_texto(lines)
 
@@ -954,16 +965,7 @@ def build_narrativo(
     # ── Footer ──
     lines.append("—")
     lines.append("")
-    lines.append("📢 INFORMATIVORAW")
-    lines.append("Información cruda para gente cocida")
-    lines.append("")
-    lines.append("🔗 Telegram: t.me/INFORMATIVORAW")
-    lines.append("📱 WhatsApp: https://chat.whatsapp.com/INFORMATIVORAW")
-    lines.append("")
-    lines.append("Reproduzca esta información, compártala, reenvíela, "
-                 "póngala a circular por todos los medios a su alcance.")
-    lines.append("Nueve de cada diez están esperando este informativo.")
-    lines.append("El terror se basa en la incomunicación. Rompa el aislamiento.")
+    lines.append(render_cierre_ancla())
     
     return _particionar_texto(lines)
 
@@ -1000,31 +1002,26 @@ def send_telegram(text: str) -> bool:
     else:
         parts = [text]
 
-    ctx = ssl.create_default_context()
     success = True
 
     for i, part in enumerate(parts):
         part = part.strip()
         if not part:
             continue
-        payload = json.dumps({
+        payload = {
             "chat_id": chat_id,
             "text": part,
             "parse_mode": "Markdown",
             "disable_web_page_preview": False,
-        }).encode("utf-8")
+        }
         try:
-            req = urllib.request.Request(
-                api_url, data=payload,
-                headers={"Content-Type": "application/json"}
-            )
-            with urllib.request.urlopen(req, timeout=30, context=ctx) as resp:
-                resp_data = json.loads(resp.read().decode("utf-8"))
-                if resp_data.get("ok"):
-                    logger.info("Parte %d/%d enviada", i + 1, len(parts))
-                else:
-                    logger.error("Error Telegram: %s", resp_data)
-                    success = False
+            resp = requests.post(api_url, json=payload, timeout=30)
+            resp_data = resp.json()
+            if resp_data.get("ok"):
+                logger.info("Parte %d/%d enviada", i + 1, len(parts))
+            else:
+                logger.error("Error Telegram: %s", resp_data)
+                success = False
         except Exception as e:
             logger.error("Error envío parte %d: %s", i + 1, e)
             success = False
@@ -1177,16 +1174,23 @@ def main():
 
     if getattr(args, 'raw', False):
         # ── Raw dump para que el LLM redacte ─────────────────────────
-        import json as _json
         print("=== RAW DATA ===")
         print(f"TWEETS: {len(all_thread)}")
         for i, tw in enumerate(all_thread):
             print(f"\n--- TWEET {i+1} ---")
             print(f"ID: {tw.get('id','')}")
-            print(f"Autor: {tw.get('author',{}).get('screen_name','')}")
+            autor = tw.get("author_handle") or (tw.get("author") or {}).get("screen_name", "")
+            print(f"Autor: {autor}")
             print(f"Texto: {tw.get('text','')}")
-            if tw.get('media'):
-                print(f"Media: {_json.dumps(tw['media'], ensure_ascii=False)}")
+            media_data: dict = {}
+            if tw.get("images"):
+                media_data["images"] = tw["images"]
+            if tw.get("videos"):
+                media_data["videos"] = tw["videos"]
+            if not media_data and tw.get("media"):
+                media_data = tw["media"]
+            if media_data:
+                print(f"Media: {json.dumps(media_data, ensure_ascii=False)}")
         if ocr_map:
             print("\n=== OCR ===")
             for fname, txt in ocr_map.items():
@@ -1195,22 +1199,27 @@ def main():
         if transcriptions:
             print("\n=== TRANSCRIPCIONES ===")
             for t in transcriptions:
-                print(f"\n--- Transcripción ---")
+                print("\n--- Transcripción ---")
                 print(t[:500])
         if all_linked_results:
             print("\n=== LINKED TWEETS ===")
             for lr in all_linked_results:
-                print(f"\n--- @{lr.get('display_author','')}: {lr.get('url','')} ---")
+                author = lr.get("author") or lr.get("display_author", "")
+                print(f"\n--- @{author}: {lr.get('url','')} ---")
                 print(f"Texto: {lr.get('text','')[:300]}")
                 if lr.get('transcription'):
                     print(f"Transcripcion: {lr['transcription'][:300]}")
-        if source_data.get('sources'):
+        sources = (source_data or {}).get("sources", [])
+        if sources:
             print("\n=== FUENTES ===")
-            for s in source_data['sources']:
+            for s in sources:
                 print(f"\n--- {s.get('url','')} ---")
                 print(f"Titulo: {s.get('title','')}")
-                print(f"Relevancia: {s.get('relevance_score','')}")
-                print(f"Contenido: {s.get('content','')[:500]}")
+                relevancia = s.get("relevance") if "relevance" in s else s.get("relevance_score")
+                if relevancia is not None:
+                    print(f"Relevancia: {relevancia}")
+                contenido = s.get("summary") or s.get("all_text") or s.get("content", "")
+                print(f"Contenido: {contenido[:500]}")
         print("\n=== END RAW DATA ===")
         return
 

@@ -1,5 +1,12 @@
 """Section construction helpers for the pasquin pipeline."""
 
+import re
+
+
+def _normalizar_clave_seccion(valor: str) -> str:
+    """Colapsa espacios, '/' y '_' para comparar nombres de sección."""
+    return re.sub(r"[\s/_]+", "_", valor.strip().upper()).strip("_")
+
 
 def armar_sections(
     articles: list[dict],
@@ -12,11 +19,14 @@ def armar_sections(
     """Group articles into editorial sections."""
     sections = {section: [] for section in section_order}
     sections["GENERAL"] = []
+    # Mapear variantes ("ZONA OESTE", "zona_oeste", "PROVINCIAL / AMBA") a la clave real.
+    canon_map = {_normalizar_clave_seccion(s): s for s in (*section_order, "GENERAL")}
 
     for article in articles:
         article_id = str(article["id"])
         if section_override and article_id in section_override:
-            section = section_override[article_id].upper().replace(" ", "_").replace("/", "_")
+            norm = _normalizar_clave_seccion(section_override[article_id])
+            section = canon_map.get(norm, norm)
         else:
             section = classifier(article)
         if section not in sections:
