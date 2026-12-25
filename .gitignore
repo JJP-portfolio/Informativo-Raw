@@ -5,6 +5,7 @@ __pycache__/
 venv/
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
 
 # Base de datos / logs (runtime)
 *.db
@@ -45,6 +46,7 @@ borrador.txt
 .opencode/
 comprobantes/
 docs/archivo/
+src/informativo_raw/archivo/
 **/docs/archivo/
 whatsapp/
 

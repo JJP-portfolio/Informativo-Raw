@@ -18,6 +18,9 @@ dependencies = [
   "PyYAML>=6.0",
 ]
 
+[project.urls]
+Repository = "https://github.com/JJP-portfolio/Informativo-Raw"
+
 [project.optional-dependencies]
 api = [
   "fastapi>=0.138",
@@ -27,7 +30,6 @@ multimedia = [
   "openai-whisper>=20240930",
   "Pillow>=10.0",
   "yt-dlp>=2024.0",
-  "pytesseract>=0.3",
 ]
 subscriptions = [
   "python-telegram-bot>=22.0",
@@ -42,7 +44,8 @@ dev = [
   "pytest>=8.0",
   "pytest-asyncio>=0.24",
   "ruff>=0.6",
-  "httpx2",
+  "httpx>=0.27",
+  "pytest-cov>=5",
   "playwright>=1.45",
 ]
 
@@ -50,6 +53,10 @@ dev = [
 informativo-scrape = "informativo_raw.main:run"
 informativo-query = "informativo_raw.query:main"
 informativo-api = "informativo_raw.api:run_server"
+informativo-pasquin = "informativo_raw.pasquin_data:main"
+informativo-enrich = "informativo_raw.batch_enrich_previews:main"
+informativo-newsletter = "informativo_raw.save_newsletter:main"
+informativo-publish = "informativo_raw.publisher.publish:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -60,3 +67,10 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "SIM", "C4", "PIE", "PT", "RUF"]
+ignore = ["E501", "RUF001", "RUF002", "RUF003"]
