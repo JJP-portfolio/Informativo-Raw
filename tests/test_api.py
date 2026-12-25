@@ -17,12 +17,6 @@ import sys
 import pytest
 from unittest.mock import patch, MagicMock
 
-# Add project root to sys.path for imports
-current_dir = os.path.dirname(__file__)
-project_root = os.path.join(current_dir, "..")
-sys.path.insert(0, current_dir)
-sys.path.insert(0, project_root)
-
 from fastapi.testclient import TestClient
 from informativo_raw.api import app
 from informativo_raw.config import DB_PATH

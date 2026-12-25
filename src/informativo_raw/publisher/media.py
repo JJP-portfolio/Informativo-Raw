@@ -24,10 +24,6 @@ from informativo_raw.publisher.fxtwitter import fetch_tweet as _fetch_tweet, USE
 from informativo_raw.publisher.ocr import ocr
 
 # ── Config ──────────────────────────────────────────────────────────
-_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-_VENV_DIR = os.path.dirname(_SCRIPT_DIR)
-if _VENV_DIR not in sys.path:
-    sys.path.insert(0, _VENV_DIR)
 from informativo_raw.config import YT_DLP_CMD, FFMPEG_CMD, WHISPER_MODEL
 
 from informativo_raw.publisher.logging_config import get_logger

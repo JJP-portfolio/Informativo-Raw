@@ -3,7 +3,6 @@
 import sys
 import os
 import json
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from datetime import datetime
 from unittest.mock import patch
@@ -329,10 +328,11 @@ def test_clima_smn_traduce_strings_truncados_wttr():
 
 
 def test_segundo_mensaje_identifica_edicion():
-    msg = generar_segundo_mensaje({
-        "date": "viernes, 16 de octubre de 2026",
-        "sections": {"NACIONALES": [{"title": "A", "source": "ANRED"}]},
-    })
+    with patch("informativo_raw.publisher.clima_smn.generar_bloque_clima", return_value=""):
+        msg = generar_segundo_mensaje({
+            "date": "viernes, 16 de octubre de 2026",
+            "sections": {"NACIONALES": [{"title": "A", "source": "ANRED"}]},
+        })
     assert "📰 EDICIÓN: viernes, 16 de octubre de 2026" in msg
 
 
@@ -443,7 +443,8 @@ def test_generar_segundo_mensaje_incluye_fuentes():
             ],
         }
     }
-    msg = generar_segundo_mensaje(data)
+    with patch("informativo_raw.publisher.clima_smn.generar_bloque_clima", return_value=""):
+        msg = generar_segundo_mensaje(data)
     assert "📎 FUENTES" in msg
     assert "• ANRED" in msg
     assert "• PAGINA12" in msg
@@ -454,7 +455,8 @@ def test_generar_segundo_mensaje_incluye_fuentes():
 
 def test_generar_segundo_mensaje_sin_fuentes():
     """generar_segundo_mensaje sin fuentes solo muestra cierre."""
-    msg = generar_segundo_mensaje({"sections": {"NACIONALES": [{"title": "A"}]}})
+    with patch("informativo_raw.publisher.clima_smn.generar_bloque_clima", return_value=""):
+        msg = generar_segundo_mensaje({"sections": {"NACIONALES": [{"title": "A"}]}})
     assert "📎 FUENTES" not in msg
     assert "INFORMATIVORAW" in msg
 

@@ -25,11 +25,6 @@ import os
 import json
 import re
 
-# Asegurar que el directorio publisher/ esté primero en el path
-_publisher_dir = os.path.dirname(os.path.abspath(__file__))
-if _publisher_dir not in sys.path:
-    sys.path.insert(0, _publisher_dir)
-
 # ── Imports locales ────────────────────────────────────────────────
 from informativo_raw.publisher.fxtwitter import fetch_thread as _fetch_thread
 from informativo_raw.publisher.fxtwitter import fetch_tweet as _fetch_tweet

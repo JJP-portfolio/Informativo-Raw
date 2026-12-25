@@ -6,7 +6,6 @@ import json
 from unittest.mock import patch, MagicMock
 import sqlite3
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
 

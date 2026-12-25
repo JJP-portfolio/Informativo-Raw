@@ -1,7 +1,6 @@
 """Tests para scrape_image.py — descarga de imágenes y OCR."""
 import os
 import sys
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from unittest.mock import patch, MagicMock, mock_open
 import pytest

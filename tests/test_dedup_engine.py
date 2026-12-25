@@ -2,7 +2,6 @@
 
 import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from informativo_raw.dedup_engine import (
     _extraer_terminos_completos,

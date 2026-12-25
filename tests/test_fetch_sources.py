@@ -3,8 +3,6 @@
 import sys
 import os
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from unittest.mock import patch, MagicMock
 from informativo_raw.publisher.fetch_sources import (
@@ -219,9 +217,9 @@ class TestParseContent:
 # ══════════════════════════════════════════════════════════
 
 class TestProcessSources:
-    @patch("fetch_sources.fetch_page")
-    @patch("fetch_sources.parse_content")
-    @patch("fetch_sources.extract_all_urls")
+    @patch("informativo_raw.publisher.fetch_sources.fetch_page")
+    @patch("informativo_raw.publisher.fetch_sources.parse_content")
+    @patch("informativo_raw.publisher.fetch_sources.extract_all_urls")
     def test_process_sources_flow(self, mock_extract, mock_parse, mock_fetch):
         """Pipeline completo de fuentes externas."""
         import requests
@@ -240,7 +238,7 @@ class TestProcessSources:
         assert "sources" in result
         assert "skipped" in result
 
-    @patch("fetch_sources.fetch_page", return_value=None)
+    @patch("informativo_raw.publisher.fetch_sources.fetch_page", return_value=None)
     def test_all_sources_blocked(self, mock_fetch):
         """Si todas las fuentes están bloqueadas, no hay sources."""
         result = process_sources("Texto sin URLs")

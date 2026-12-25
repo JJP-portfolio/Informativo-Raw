@@ -21,7 +21,8 @@ def make_source(profile_urls: list | None = None, store_mock=None) -> LinkedInSo
     if profile_urls is None:
         profile_urls = ["https://www.linkedin.com/in/test-user"]
     config = {"profile_urls": profile_urls}
-    source = LinkedInSource("LINKEDIN", config)
+    with patch("informativo_raw.sources.linkedin.SqliteStore", return_value=store_mock or MagicMock()):
+        source = LinkedInSource("LINKEDIN", config)
     if store_mock is not None:
         source.store = store_mock
     return source

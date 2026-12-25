@@ -4,19 +4,16 @@ import os
 import sys
 import sqlite3
 import tempfile
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
 
 
 class TestSqliteStore:
     @pytest.fixture
-    def store(self):
+    def store(self, tmp_path):
         """Crea un SqliteStore temporal para cada test."""
         from informativo_raw.storage.sqlite_store import SqliteStore
-        tmpdir = tempfile.mkdtemp()
-        db_path = os.path.join(tmpdir, "test.db")
-        return SqliteStore(db_path)
+        return SqliteStore(str(tmp_path / "test.db"))
 
     def test_init_creates_db(self, store):
         """Al inicializar crea la DB con tablas."""
@@ -237,12 +234,10 @@ class TestSqliteStore:
 # ── Tests de WAL mode y journal ──────────────────────────────────────────────
 
 class TestWalMode:
-    def test_journal_mode_wal_persistent(self):
+    def test_journal_mode_wal_persistent(self, tmp_path):
         """WAL mode se mantiene en DB persistente."""
         from informativo_raw.storage.sqlite_store import SqliteStore
-        import tempfile
-        tmpdir = tempfile.mkdtemp()
-        db_path = os.path.join(tmpdir, "wal_test.db")
+        db_path = str(tmp_path / "wal_test.db")
         store = SqliteStore(db_path)
         # Cerrar y reabrir
         del store
@@ -257,12 +252,9 @@ class TestSqliteStoreQueries:
     """Tests para métodos de consulta: count, get_articles_by_ids, wrappers, factchecks."""
 
     @pytest.fixture
-    def store(self):
+    def store(self, tmp_path):
         from informativo_raw.storage.sqlite_store import SqliteStore
-        import tempfile
-        tmpdir = tempfile.mkdtemp()
-        db_path = os.path.join(tmpdir, "test.db")
-        s = SqliteStore(db_path)
+        s = SqliteStore(str(tmp_path / "test.db"))
         articles = []
         for src, cat in [("SRC_A", "POL"), ("SRC_B", "ECO")]:
             for i in range(3):
@@ -338,12 +330,9 @@ class TestSqliteStoreFactchecks:
     """Tests para factchecks: save, exists, get, filter."""
 
     @pytest.fixture
-    def store(self):
+    def store(self, tmp_path):
         from informativo_raw.storage.sqlite_store import SqliteStore
-        import tempfile
-        tmpdir = tempfile.mkdtemp()
-        db_path = os.path.join(tmpdir, "test.db")
-        s = SqliteStore(db_path)
+        s = SqliteStore(str(tmp_path / "test.db"))
         # Guardar un artículo primero (FK reference)
         s.save_article({
             "source": "CHEQUEADO",
@@ -424,12 +413,9 @@ class TestSqliteStoreFactchecks:
 
 class TestFilterCache:
     @pytest.fixture
-    def store(self):
+    def store(self, tmp_path):
         from informativo_raw.storage.sqlite_store import SqliteStore
-        import tempfile
-        tmpdir = tempfile.mkdtemp()
-        db_path = os.path.join(tmpdir, "filter_cache.db")
-        return SqliteStore(db_path)
+        return SqliteStore(str(tmp_path / "filter_cache.db"))
 
     def test_get_cache_miss(self, store):
         """URL no cacheada → None."""

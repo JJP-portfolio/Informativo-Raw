@@ -1,13 +1,13 @@
 """Tests para cache_manager.py — cache unificado classification/preview/query."""
 
-import sys
 import os
 import time
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from pathlib import Path
+from unittest.mock import patch
 
 # Use a temp cache file so we don't corrupt the real one
 import informativo_raw.cache_manager as cm
-cm.CACHE_PATH = "/tmp/test_article_cache.json"
+cm.CACHE_PATH = str(Path(os.environ["INFORMATIVO_RAW_RUNTIME_DIR"]) / "test_article_cache.json")
 
 # Clean slate
 cm.clear()
@@ -85,16 +85,14 @@ def test_query_different_params_different_hash():
 
 def test_expiry():
     """Set with very short TTL, verify it expires."""
-    # Temporarily override TTL
     original_ttl = cm.DEFAULT_TTL["classification"]
-    cm.DEFAULT_TTL["classification"] = 1  # 1 second
+    cm.DEFAULT_TTL["classification"] = 1
     try:
-        cm.set_cached_classification(500, {"nivel": "test"})
-        # Should still be there
-        assert cm.get_cached_classification(500) is not None
-        # Wait for expiry
-        time.sleep(1.1)
-        assert cm.get_cached_classification(500) is None
+        with patch("informativo_raw.cache_manager.time.time", return_value=1000.0):
+            cm.set_cached_classification(500, {"nivel": "test"})
+            assert cm.get_cached_classification(500) is not None
+        with patch("informativo_raw.cache_manager.time.time", return_value=1001.5):
+            assert cm.get_cached_classification(500) is None
     finally:
         cm.DEFAULT_TTL["classification"] = original_ttl
 
@@ -107,11 +105,12 @@ def test_clean_expired():
     original_ttl = cm.DEFAULT_TTL["classification"]
     cm.DEFAULT_TTL["classification"] = 1
     try:
-        cm.set_cached_classification(600, {"nivel": "test"})
-        time.sleep(1.1)
-        cleaned = cm.clean_expired()
-        assert cleaned >= 1
-        assert cm.get_cached_classification(600) is None
+        with patch("informativo_raw.cache_manager.time.time", return_value=2000.0):
+            cm.set_cached_classification(600, {"nivel": "test"})
+        with patch("informativo_raw.cache_manager.time.time", return_value=2001.5):
+            cleaned = cm.clean_expired()
+            assert cleaned >= 1
+            assert cm.get_cached_classification(600) is None
     finally:
         cm.DEFAULT_TTL["classification"] = original_ttl
 

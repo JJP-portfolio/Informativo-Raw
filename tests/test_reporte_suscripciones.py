@@ -10,10 +10,10 @@ from informativo_raw.publisher.reporte_suscripciones import conectar, reporte, f
 
 
 @pytest.fixture
-def db_empty():
+def db_empty(tmp_path):
     """Crea una BD temporal vacía con el schema de suscriptores."""
-    tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-    conn = sqlite3.connect(tmp.name)
+    db_file = tmp_path / "suscriptores.db"
+    conn = sqlite3.connect(db_file)
     conn.execute("""CREATE TABLE suscriptores (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         telegram_user_id INTEGER NOT NULL,
@@ -28,9 +28,7 @@ def db_empty():
     )""")
     conn.commit()
     conn.close()
-    yield tmp.name
-    import os
-    os.unlink(tmp.name)
+    return str(db_file)
 
 
 @pytest.fixture

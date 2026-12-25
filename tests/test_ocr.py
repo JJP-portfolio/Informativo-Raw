@@ -10,8 +10,6 @@ import os
 import tempfile
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from unittest.mock import patch, MagicMock
 from PIL import Image
@@ -23,38 +21,32 @@ from informativo_raw.publisher.ocr import preprocess, ocr
 # ══════════════════════════════════════════════════════════
 
 class TestPreprocess:
-    def test_preprocess_creates_file(self):
+    def test_preprocess_creates_file(self, tmp_path):
         """Preprocesamiento genera un archivo temporal."""
-        tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+        src_img = tmp_path / "sample.png"
         img = Image.new("RGB", (100, 50), color="white")
-        img.save(tmp.name)
-        tmp.close()
+        img.save(src_img)
 
+        result = None
         try:
-            result = preprocess(tmp.name)
-            assert result is not None
+            result = preprocess(str(src_img))
             assert os.path.exists(result)
             assert result.endswith(".png")
         finally:
             if result and os.path.exists(result):
                 os.remove(result)
-            os.remove(tmp.name)
 
     def test_preprocess_nonexistent_file(self):
         """Archivo inexistente propaga FileNotFoundError (no hay try/except)."""
         with pytest.raises((FileNotFoundError, OSError)):
             preprocess("/nonexistent/path/image.png")
 
-    def test_preprocess_corrupt_image(self):
+    def test_preprocess_corrupt_image(self, tmp_path):
         """Imagen corrupta propaga excepción de PIL."""
-        tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
-        tmp.write(b"not an image")
-        tmp.close()
-        try:
-            with pytest.raises(Exception):
-                preprocess(tmp.name)
-        finally:
-            os.remove(tmp.name)
+        corrupt = tmp_path / "corrupt.png"
+        corrupt.write_bytes(b"not an image")
+        with pytest.raises(Exception):
+            preprocess(str(corrupt))
 
     def test_preprocess_empty_path(self):
         """Path vacío propaga FileNotFoundError."""

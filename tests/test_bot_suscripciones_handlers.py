@@ -17,7 +17,6 @@ from unittest.mock import patch, MagicMock, AsyncMock, mock_open
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 pytestmark = pytest.mark.asyncio
 
@@ -240,7 +239,6 @@ class TestRecibirComprobante:
     @patch("informativo_raw.publisher.bot_suscripciones.register_attempt")
     @patch("informativo_raw.publisher.bot_suscripciones.guardar_suscriptor", return_value=42)
     @patch("informativo_raw.publisher.bot_suscripciones.load_admin_chat_id", return_value=888)
-    @patch("informativo_raw.publisher.bot_suscripciones.STALE_SENTINEL_FILE", "/tmp/test_stale")
     @patch("os.path.exists", return_value=True)
     @patch("os.remove")
     @patch("builtins.open", new_callable=mock_open, read_data=b"fake")
@@ -254,8 +252,12 @@ class TestRecibirComprobante:
         mock_register,
         mock_ratelimit,
         mock_is_admin,
+        tmp_path,
+        monkeypatch,
     ):
         """Usuario manda foto del comprobante → guarda, notifica admin."""
+        import informativo_raw.publisher.bot_suscripciones as bs
+        monkeypatch.setattr(bs, "STALE_SENTINEL_FILE", str(tmp_path / "test_stale"))
         from informativo_raw.publisher.bot_suscripciones import recibir_comprobante
 
         update = _make_update(photo=True, user_id=111)

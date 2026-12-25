@@ -5,7 +5,6 @@ import os
 from unittest.mock import patch, MagicMock
 from bs4 import BeautifulSoup
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
 
@@ -350,7 +349,7 @@ class TestExtractPreviewGeneral:
     def test_exception_manejada(self):
         """Cualquier excepción retorna string vacío."""
         # Mockeamos BeautifulSoup para que falle
-        with patch("preview_utils.BeautifulSoup", side_effect=Exception("boom")):
+        with patch("informativo_raw.preview_utils.BeautifulSoup", side_effect=Exception("boom")):
             result = extract_preview_from_html("mal html", "https://ejemplo.com/noticia")
             assert result == ""
 
@@ -397,7 +396,7 @@ class TestExtractPreviewGeneral:
 
 
 class TestFetchAndEnrich:
-    @patch("preview_utils.requests.get")
+    @patch("informativo_raw.preview_utils.requests.get")
     def test_fetch_exitoso(self, mock_get):
         """Fetch exitoso y extracción."""
         mock_resp = MagicMock()
@@ -408,7 +407,7 @@ class TestFetchAndEnrich:
         result = fetch_and_enrich("https://ejemplo.com/noticia")
         assert "Párrafo exitoso" in result
 
-    @patch("preview_utils.requests.get")
+    @patch("informativo_raw.preview_utils.requests.get")
     def test_fetch_error_request(self, mock_get):
         """RequestException devuelve string vacío."""
         mock_get.side_effect = __import__("requests").exceptions.RequestException("Timeout")
@@ -416,7 +415,7 @@ class TestFetchAndEnrich:
         result = fetch_and_enrich("https://ejemplo.com/noticia")
         assert result == ""
 
-    @patch("preview_utils.requests.get")
+    @patch("informativo_raw.preview_utils.requests.get")
     def test_fetch_timeout(self, mock_get):
         """Timeout también es RequestException."""
         mock_get.side_effect = __import__("requests").exceptions.Timeout("timed out")
@@ -424,7 +423,7 @@ class TestFetchAndEnrich:
         result = fetch_and_enrich("https://ejemplo.com/noticia")
         assert result == ""
 
-    @patch("preview_utils.requests.get")
+    @patch("informativo_raw.preview_utils.requests.get")
     def test_fetch_http_error_404(self, mock_get):
         """HTTP 404 es HTTPError (subclase de RequestException)."""
         mock_resp = MagicMock()
@@ -434,7 +433,7 @@ class TestFetchAndEnrich:
         result = fetch_and_enrich("https://ejemplo.com/noticia")
         assert result == ""
 
-    @patch("preview_utils.requests.get")
+    @patch("informativo_raw.preview_utils.requests.get")
     def test_fetch_exception_inesperada(self, mock_get):
         """Excepción inesperada devuelve string vacío."""
         mock_get.side_effect = ValueError("algo inesperado")
@@ -442,7 +441,7 @@ class TestFetchAndEnrich:
         result = fetch_and_enrich("https://ejemplo.com/noticia")
         assert result == ""
 
-    @patch("preview_utils.requests.get")
+    @patch("informativo_raw.preview_utils.requests.get")
     def test_fetch_url_vacia(self, mock_get):
         """URL vacía."""
         mock_get.side_effect = __import__("requests").exceptions.MissingSchema("No schema")
@@ -450,7 +449,7 @@ class TestFetchAndEnrich:
         result = fetch_and_enrich("")
         assert result == ""
 
-    @patch("preview_utils.requests.get")
+    @patch("informativo_raw.preview_utils.requests.get")
     def test_timeout_param_pasado(self, mock_get):
         """El timeout se pasa a requests.get."""
         mock_resp = MagicMock()
@@ -463,7 +462,7 @@ class TestFetchAndEnrich:
         _, kwargs = mock_get.call_args
         assert kwargs.get("timeout") == 30
 
-    @patch("preview_utils.requests.get")
+    @patch("informativo_raw.preview_utils.requests.get")
     def test_user_agent_pasado(self, mock_get):
         """User-Agent del config se pasa en headers."""
         from informativo_raw.config import USER_AGENT

@@ -18,9 +18,6 @@ import sys
 import unicodedata
 from datetime import datetime
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "publisher"))
-
 from informativo_raw.classifier.geo_data import GEO_AR
 from informativo_raw.config import DB_PATH, SOURCES, USER_AGENT
 from informativo_raw.storage.sqlite_store import SqliteStore

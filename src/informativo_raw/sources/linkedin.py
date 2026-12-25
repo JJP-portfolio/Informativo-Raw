@@ -33,11 +33,11 @@ from pathlib import Path
 
 from informativo_raw.sources.base import BaseSource, register_source
 from informativo_raw.storage.sqlite_store import SqliteStore
-from informativo_raw.config import DB_PATH
+from informativo_raw.config import DB_PATH, RUNTIME_DIR
 
 logger = logging.getLogger(__name__)
 
-AUTH_DIR = ".linkedin_auth"
+AUTH_DIR = str(RUNTIME_DIR / "linkedin_auth")
 PROFILE_CACHE_TTL = 3600 * 24  # 24h entre scrapeos del mismo perfil
 
 

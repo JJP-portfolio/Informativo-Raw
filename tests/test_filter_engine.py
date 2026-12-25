@@ -2,7 +2,6 @@
 
 import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from informativo_raw.filter_engine import (
     es_farandula,
@@ -637,20 +636,15 @@ class TestCredibilityThreshold:
 # ── Tests para YAML keywords (T1) ──────────────────────────────────────────
 
 class TestYamlKeywords:
-    def test_cargar_keywords_existente(self):
+    def test_cargar_keywords_existente(self, tmp_path):
         """Carga YAML si existe."""
-        import tempfile
         import yaml
         data = {"farandula": {"keywords": ["wanda nara"], "patterns": []}}
-        tmp = tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False)
-        yaml.dump(data, tmp)
-        tmp.close()
-        try:
-            kws = cargar_keywords(tmp.name)
-            assert "farandula" in kws
-            assert kws["farandula"]["keywords"] == ["wanda nara"]
-        finally:
-            os.unlink(tmp.name)
+        kw_path = tmp_path / "keywords.yaml"
+        kw_path.write_text(yaml.dump(data), encoding="utf-8")
+        kws = cargar_keywords(str(kw_path))
+        assert "farandula" in kws
+        assert kws["farandula"]["keywords"] == ["wanda nara"]
 
     def test_cargar_keywords_inexistente(self):
         """Ruta inexistente → dict vacío sin error."""
@@ -661,21 +655,14 @@ class TestYamlKeywords:
         assert kws == {}
         filter_engine._KEYWORDS_CACHE = old_cache
 
-    def test_cargar_keywords_malformed(self):
+    def test_cargar_keywords_malformed(self, tmp_path):
         """YAML inválido → dict vacío sin error."""
         import informativo_raw.filter_engine as filter_engine
-        old_cache = filter_engine._KEYWORDS_CACHE
         filter_engine._KEYWORDS_CACHE = None
-        import tempfile
-        tmp = tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False)
-        tmp.write("{{{ not yaml: [}\n")
-        tmp.close()
-        try:
-            kws = cargar_keywords(tmp.name)
-            assert kws == {}
-        finally:
-            os.unlink(tmp.name)
-            filter_engine._KEYWORDS_CACHE = old_cache
+        kw_path = tmp_path / "bad_keywords.yaml"
+        kw_path.write_text("{{{ not yaml: [}\n", encoding="utf-8")
+        kws = cargar_keywords(str(kw_path))
+        assert kws == {}
 
     def test_recargar_keywords(self):
         """recargar_keywords() resetea cache."""

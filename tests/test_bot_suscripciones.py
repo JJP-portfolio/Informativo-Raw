@@ -12,7 +12,6 @@ import tempfile
 from unittest.mock import patch, MagicMock
 from contextlib import suppress # For suppressing exceptions in tests
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from informativo_raw.publisher.bot_suscripciones import (
     get_tier,
@@ -43,12 +42,11 @@ class TestAdminDetection:
     """
 
     @pytest.fixture
-    def tmp_admin_file(self, monkeypatch):
+    def tmp_admin_file(self, tmp_path, monkeypatch):
         """Redirige ADMIN_FILE y STALE_SENTINEL_FILE a un directorio temporal."""
-        import informativo_raw.publisher.bot_suscripciones as bs # Import here to avoid module-level side effects if test fails early
-        test_dir = tempfile.mkdtemp()
-        test_admin = os.path.join(test_dir, "admin_chat_id.txt")
-        test_stale = os.path.join(test_dir, "admin_chat_id.txt.stale")
+        import informativo_raw.publisher.bot_suscripciones as bs
+        test_admin = str(tmp_path / "admin_chat_id.txt")
+        test_stale = str(tmp_path / "admin_chat_id.txt.stale")
         monkeypatch.setattr(bs, "ADMIN_FILE", test_admin)
         monkeypatch.setattr(bs, "STALE_SENTINEL_FILE", test_stale)
         return test_admin, test_stale
@@ -110,12 +108,11 @@ class TestConstantes:
 # Estas pruebas simulan el comportamiento de admin detection sin depender de fixtures complejos.
 
 @pytest.fixture
-def mock_admin_files(monkeypatch):
+def mock_admin_files(tmp_path, monkeypatch):
     """Provide mocked paths for admin files."""
     import informativo_raw.publisher.bot_suscripciones as bs
-    test_dir = tempfile.mkdtemp()
-    admin_file = os.path.join(test_dir, "admin_chat_id.txt")
-    stale_file = os.path.join(test_dir, "admin_chat_id.txt.stale")
+    admin_file = str(tmp_path / "admin_chat_id.txt")
+    stale_file = str(tmp_path / "admin_chat_id.txt.stale")
     monkeypatch.setattr(bs, "ADMIN_FILE", admin_file)
     monkeypatch.setattr(bs, "STALE_SENTINEL_FILE", stale_file)
     return admin_file, stale_file

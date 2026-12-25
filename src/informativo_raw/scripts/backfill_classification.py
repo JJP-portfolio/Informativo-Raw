@@ -11,8 +11,6 @@ import logging
 import sys
 import time
 
-sys.path.insert(0, ".")
-
 from informativo_raw.config import DB_PATH
 from informativo_raw.storage.sqlite_store import SqliteStore
 from informativo_raw.classifier import classify_article

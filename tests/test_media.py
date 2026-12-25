@@ -8,8 +8,6 @@ from unittest.mock import patch, MagicMock, mock_open
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "publisher"))
 
 from informativo_raw.publisher.media import (
     download_image,
@@ -58,8 +56,10 @@ def _mock_tweet(**kwargs) -> dict:
 # ══════════════════════════════════════════════════════════
 
 class TestDownloadImage:
-    def test_download_image_success(self):
+    def test_download_image_success(self, tmp_path, monkeypatch):
         """Descarga exitosa devuelve ruta de archivo."""
+        monkeypatch.setattr(tempfile, "mkdtemp", lambda prefix="": str(tmp_path / "dl1"))
+        (tmp_path / "dl1").mkdir()
         mock_resp = MagicMock()
         mock_resp.__enter__.return_value = mock_resp
         mock_resp.read.return_value = b"fake_image_data"
@@ -71,21 +71,27 @@ class TestDownloadImage:
         assert result is not None
         assert os.path.exists(result)
         assert result.endswith(".jpg")
-        os.remove(result)
-        os.rmdir(os.path.dirname(result))
 
-    def test_download_image_invalid_url(self):
+    def test_download_image_invalid_url(self, tmp_path, monkeypatch):
         """URL inválida devuelve None."""
+        work = tmp_path / "dl_invalid"
+        work.mkdir()
+        monkeypatch.setattr(tempfile, "mkdtemp", lambda prefix="": str(work))
         with patch("urllib.request.urlopen", side_effect=Exception("Invalid URL")):
             result = download_image("https://invalid.url/img.jpg")
         assert result is None
 
-    def test_download_image_empty_url(self):
+    def test_download_image_empty_url(self, tmp_path, monkeypatch):
         """URL vacía devuelve None."""
+        work = tmp_path / "dl_empty"
+        work.mkdir()
+        monkeypatch.setattr(tempfile, "mkdtemp", lambda prefix="": str(work))
         assert download_image("") is None
 
-    def test_download_image_no_content_type(self):
+    def test_download_image_no_content_type(self, tmp_path, monkeypatch):
         """Sin Content-Type, inferir extension de URL."""
+        monkeypatch.setattr(tempfile, "mkdtemp", lambda prefix="": str(tmp_path / "dl2"))
+        (tmp_path / "dl2").mkdir()
         mock_resp = MagicMock()
         mock_resp.__enter__.return_value = mock_resp
         mock_resp.read.return_value = b"fake"
@@ -95,8 +101,6 @@ class TestDownloadImage:
             result = download_image("https://example.com/photo.png")
         assert result is not None
         assert result.endswith(".png")
-        os.remove(result)
-        os.rmdir(os.path.dirname(result))
 
 
 # ══════════════════════════════════════════════════════════
@@ -167,23 +171,32 @@ class TestProcessVideo:
 
         assert result == "transcripción del video"
 
-    def test_process_video_ytdlp_fails(self):
+    def test_process_video_ytdlp_fails(self, tmp_path, monkeypatch):
         """Si yt-dlp falla, devuelve None."""
+        work = tmp_path / "vid1"
+        work.mkdir()
+        monkeypatch.setattr(tempfile, "mkdtemp", lambda prefix="": str(work))
         with patch("subprocess.run") as mock_run:
             mock_run.return_value.returncode = 1
             result = process_video("https://example.com/video.mp4")
         assert result is None
 
-    def test_process_video_no_audio_file(self):
+    def test_process_video_no_audio_file(self, tmp_path, monkeypatch):
         """Si no se genera archivo .wav, devuelve None."""
+        work = tmp_path / "vid2"
+        work.mkdir()
+        monkeypatch.setattr(tempfile, "mkdtemp", lambda prefix="": str(work))
         with patch("subprocess.run") as mock_run:
             mock_run.return_value.returncode = 0
             with patch("os.listdir", return_value=[]):
                 result = process_video("https://example.com/video.mp4")
         assert result is None
 
-    def test_process_video_exception(self):
+    def test_process_video_exception(self, tmp_path, monkeypatch):
         """Excepción general devuelve None."""
+        work = tmp_path / "vid3"
+        work.mkdir()
+        monkeypatch.setattr(tempfile, "mkdtemp", lambda prefix="": str(work))
         with patch("subprocess.run", side_effect=Exception("error")):
             result = process_video("https://example.com/video.mp4")
         assert result is None
@@ -200,14 +213,16 @@ class TestApiGet:
         mock_resp.read.return_value = json.dumps({"code": 200, "status": {}}).encode()
         mock_resp.__enter__.return_value = mock_resp
 
-        with patch("urllib.request.urlopen", return_value=mock_resp):
+        with patch("informativo_raw.publisher.fxtwitter.time.sleep"), \
+             patch("urllib.request.urlopen", return_value=mock_resp):
             from informativo_raw.publisher.fxtwitter import fetch_tweet
             result = fetch_tweet("123")
         assert result == {"code": 200, "status": {}}
 
     def test_api_get_failure(self):
         """Error de conexión devuelve None."""
-        with patch("urllib.request.urlopen", side_effect=Exception("timeout")):
+        with patch("informativo_raw.publisher.fxtwitter.time.sleep"), \
+             patch("urllib.request.urlopen", side_effect=Exception("timeout")):
             from informativo_raw.publisher.fxtwitter import fetch_tweet
             result = fetch_tweet("123")
         assert result is None
@@ -218,7 +233,8 @@ class TestApiGet:
         mock_resp.read.return_value = b"not json"
         mock_resp.__enter__.return_value = mock_resp
 
-        with patch("urllib.request.urlopen", return_value=mock_resp):
+        with patch("informativo_raw.publisher.fxtwitter.time.sleep"), \
+             patch("urllib.request.urlopen", return_value=mock_resp):
             from informativo_raw.publisher.fxtwitter import fetch_tweet
             result = fetch_tweet("123")
         assert result is None
@@ -326,11 +342,22 @@ class TestProcessLinkedTweets:
 
     def test_non_x_urls_filtered(self):
         """URLs que no son de X/Twitter se filtran."""
-        result = process_linked_tweets([
-            "https://example.com/article",
-            "https://x.com/user/status/1",
-        ])
-        # Solo la URL de X se procesa (pero process_linked_tweet falla sin mock)
+        with patch(
+            "informativo_raw.publisher.media.process_linked_tweet",
+            return_value={
+                "url": "https://x.com/user/status/1",
+                "text": "ok",
+                "transcription": None,
+                "ocr_text": None,
+                "video_url": None,
+                "author": "user",
+            },
+        ) as mock_plt:
+            result = process_linked_tweets([
+                "https://example.com/article",
+                "https://x.com/user/status/1",
+            ])
+        mock_plt.assert_called_once_with("https://x.com/user/status/1")
         assert len(result["results"]) == 1
 
     def test_empty_urls(self):
