@@ -3,7 +3,7 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from informativo_raw.config import DB_PATH
-from informativo_raw.publisher.formatear_utils import _limpiar_preview
+from informativo_raw.domain.text import limpiar_preview as _limpiar_preview
 from informativo_raw.source_policy import (
     CABLES_REF_EN, CABLES_REF_ES, COMUNITARIAS_AR,
     ECONOMIC_GROUPS, MAINSTREAM_CONTRASTE, NON_ARGENTINE_SOURCES,

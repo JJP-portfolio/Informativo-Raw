@@ -22,18 +22,11 @@ DOCS_DIR = os.path.join(REPO_DIR, "docs")
 ARCHIVO_DIR = os.path.join(DOCS_DIR, "archivo")
 CHAT_ID_PATH = os.path.join(RUNTIME_DIR, "chat_id.txt")
 
-MONTHS_ES = [
-    "", "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
-]
-WEEKDAYS_ES = [
-    "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo",
-]
-
-
-def format_date_es(dt: datetime) -> str:
-    wd = WEEKDAYS_ES[dt.weekday()]
-    return f"{wd}, {dt.day} de {MONTHS_ES[dt.month]} de {dt.year}"
+from informativo_raw.domain.dates import (
+    MONTHS_ES,
+    WEEKDAYS_ES,
+    formato_fecha_es as format_date_es,
+)
 
 
 def load_token() -> str:

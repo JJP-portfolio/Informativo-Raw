@@ -41,10 +41,11 @@ def _ner_geo_entities(text: str) -> list[dict]:
 # ── Normalization helpers ────────────────────────────────────────────────
 
 
+from informativo_raw.domain.text import sin_tildes
+
+
 def _normalize(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text)
-    text = text.encode("ascii", "ignore").decode("ascii")
-    return text.lower()
+    return sin_tildes(text).encode("ascii", "ignore").decode("ascii").lower()
 
 
 def _match_phrase(norm_text: str, lookup: dict[str, dict]) -> dict | None:

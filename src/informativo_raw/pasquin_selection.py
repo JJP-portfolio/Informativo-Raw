@@ -14,7 +14,10 @@ from informativo_raw.filter_engine import (
     detectar_blindspots,
     score_noticiabilidad_comunitaria,
 )
-from informativo_raw.publisher.formatear_utils import _limpiar_preview, _truncar_preview
+from informativo_raw.domain.text import (
+    limpiar_preview as _limpiar_preview,
+    truncar_preview as _truncar_preview,
+)
 from informativo_raw.source_policy import (
     CABLES_REF_EN,
     CABLES_REF_ES,

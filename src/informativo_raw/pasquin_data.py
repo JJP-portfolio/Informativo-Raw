@@ -56,13 +56,15 @@ FUENTES_LOCALES = TIER_ZO | TIER_COMUNITARIAS
 
 ZONA_OESTE_SOURCES = TIER_ZO
 
-WEEKDAYS_ES = [
-    "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo",
-]
-MONTHS_ES = [
-    "", "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
-]
+from informativo_raw.domain.dates import MONTHS_ES, WEEKDAYS_ES, formato_fecha_es
+from informativo_raw.domain.sections import SECTION_EMOJIS, SECTION_ORDER
+from informativo_raw.domain.text import (
+    limpiar_preview as _limpiar_preview,
+    normalizar_texto as _normalizar_texto,
+    normalizar_titulo as _normalizar_titulo,
+    sin_tildes as _sin_tildes,
+    truncar_preview as _truncar_preview,
+)
 
 # CLIMA se obtiene del SMN via clima_smn.py, no de noticias.
 # Los artículos meteorológicos que sean noticia (ej. "alerta en Córdoba")
@@ -135,16 +137,6 @@ PROVINCIAL_AMBA_KEYWORDS = re.compile(
 )
 
 
-def _sin_tildes(texto: str) -> str:
-    """Normaliza un texto quitando marcas diacríticas para matching geográfico."""
-    if not texto:
-        return ""
-    return "".join(
-        ch for ch in unicodedata.normalize("NFKD", texto)
-        if not unicodedata.combining(ch)
-    )
-
-
 _ZONA_OESTE_PARTIDOS_NORM = {_sin_tildes(p).lower() for p in ZONA_OESTE_PARTIDOS}
 
 
@@ -212,13 +204,6 @@ CIENCIA_DUDOSA_PATTERNS = re.compile(
     re.I,
 )
 
-from informativo_raw.publisher.formatear_utils import SECTION_ORDER, SECTION_EMOJIS
-from informativo_raw.publisher.formatear_utils import (
-    _limpiar_preview,
-    _normalizar_texto,
-    _normalizar_titulo,
-    _truncar_preview,
-)
 from informativo_raw.hitl import HitlStore
 
 SECTION_NAMES_MAP = {
@@ -243,10 +228,6 @@ SECTION_NAMES_MAP = {
 }
 
 # ── Funciones de filtrado y clasificación ───────────────────────────────────
-
-def formato_fecha_es(dt: datetime) -> str:
-    wd = WEEKDAYS_ES[dt.weekday()]
-    return f"{wd}, {dt.day} de {MONTHS_ES[dt.month]} de {dt.year}"
 
 
 def _texto_articulo(articulo: dict) -> str:

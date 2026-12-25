@@ -1,9 +1,17 @@
 """Utilidades compartidas entre los formateadores de Telegram, WhatsApp y publicación."""
 
-import html as _html
 import re as _re
-import unicodedata as _unicodedata
 from datetime import datetime
+
+from informativo_raw.domain.sections import SECTION_EMOJIS, SECTION_ORDER
+from informativo_raw.domain.text import (
+    _TRAILING_INCOMPLETE_WORDS,
+    limpiar_preview as _limpiar_preview,
+    normalizar_texto as _normalizar_texto,
+    normalizar_titulo as _normalizar_titulo,
+    truncar as _truncar,
+    truncar_preview as _truncar_preview,
+)
 
 # ── Constantes compartidas ────────────────────────────────────────────────
 
@@ -11,29 +19,7 @@ CANAL_LINK = "t.me/INFORMATIVORAW"
 WHATSAPP_LINK = "https://chat.whatsapp.com/INFORMATIVORAW"
 MP_ALIAS = "MP_ALIAS_PLACEHOLDER"
 
-SECTION_EMOJIS = {
-    "NACIONALES": "\U0001f1e6\U0001f1f7",
-    "PROVINCIAL_AMBA": "\U0001f3db\ufe0f",
-    "PROVINCIAL": "\U0001f3db\ufe0f",
-    "INTERNACIONALES": "\U0001f310",
-    "ZONA OESTE": "\U0001f4cd",
-    "DEPORTES": "\u26bd",
-    "VERIFICACION": "\U0001f50d",
-    "CLIMA": "\U0001f324\ufe0f",
-    "GENERAL": "\U0001f4f0",
-}
-
-SECTION_ORDER = [
-    "NACIONALES", "PROVINCIAL_AMBA", "PROVINCIAL", "INTERNACIONALES",
-    "ZONA OESTE", "DEPORTES", "VERIFICACION",
-    "GENERAL",
-]
-
-INTERNAL_SECTIONS = [
-    "NACIONALES", "PROVINCIAL_AMBA", "PROVINCIAL", "INTERNACIONALES",
-    "ZONA OESTE", "DEPORTES", "VERIFICACION",
-    "GENERAL",
-]
+INTERNAL_SECTIONS = list(SECTION_ORDER)
 
 # ── Marcadores ────────────────────────────────────────────────────────────
 
@@ -48,100 +34,6 @@ def _markers(a: dict) -> str:
         m.append("\u2705")
     return " " + " ".join(m) if m else ""
 
-
-# ── Texto ─────────────────────────────────────────────────────────────────
-
-
-def _normalizar_texto(texto: str) -> str:
-    """Normaliza Unicode y repara mojibake inequívoco de una sola pasada."""
-    if not texto:
-        return ""
-    texto = _unicodedata.normalize("NFC", str(texto))
-    if _re.search(r"(?:Ã.|Â.|â€|â€™|â€œ|â€¦)", texto):
-        try:
-            reparado = texto.encode("latin-1").decode("utf-8")
-            if reparado.count("�") <= texto.count("�"):
-                texto = reparado
-        except (UnicodeEncodeError, UnicodeDecodeError):
-            pass
-    return texto
-
-
-def _normalizar_titulo(texto: str) -> str:
-    texto = _normalizar_texto(texto).strip()
-    texto = _re.sub(
-        r'(?:(?<=[”"»])|\s+)\s*[Pp]or\s*[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+(?:y\s+)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){1,4}\s*$',
-        "",
-        texto,
-    )
-    texto = _re.sub(r'([A-ZÁÉÍÓÚÑa-záéíóúñ])([“«])', r'\1: \2', texto)
-    texto = _re.sub(r'([”»])([A-ZÁÉÍÓÚÑa-záéíóúñ])', r'\1 \2', texto)
-    texto = _re.sub(r"\s+([,.;:!?])", r"\1", texto)
-    texto = _re.sub(r"([.!?])(?=[A-ZÁÉÍÓÚÑ])", r"\1 ", texto)
-    texto = _re.sub(
-        r"\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|"
-        r"septiembre|octubre|noviembre|diciembre)(?=(?:el|la|los|las)\b)",
-        r"\1 ",
-        texto,
-        flags=_re.IGNORECASE,
-    )
-    return _re.sub(r"\s+", " ", texto).strip()
-
-
-def _truncar(texto: str, max_len: int) -> str:
-    texto = _normalizar_texto(texto)
-    if len(texto) <= max_len:
-        return texto
-    corte = texto[: max_len - 3].rsplit(" ", 1)[0].rstrip()
-    words = corte.split()
-    while words and words[-1].strip(".,;:!?").lower() in _TRAILING_INCOMPLETE_WORDS:
-        words.pop()
-    return " ".join(words).rstrip(" .,;:…") + "..."
-
-
-_TRAILING_INCOMPLETE_WORDS = {
-    "a", "al", "ante", "bajo", "como", "con", "contra", "cual", "cuando",
-    "de", "del", "desde", "donde", "durante", "el", "en", "entre", "esa",
-    "esas", "ese", "esos", "esta", "estas", "este", "estos", "fue", "gran",
-    "hacia", "hasta", "la", "las", "le", "les", "lo", "los", "mas", "más",
-    "mayor", "menor", "mi", "mis", "muy", "ni", "no", "nuevo", "nueva",
-    "o", "otra", "otro", "para", "pero", "por", "primer", "primera", "que",
-    "quien", "se", "según", "ser", "si", "sin", "sobre", "su", "sus", "tan",
-    " tras", "tras", "un", "una", "unas", "uno", "unos", "y", "ya",
-}
-
-
-def _truncar_preview(texto: str, max_len: int) -> str:
-    """Conserva solo oraciones completas dentro del límite del copete."""
-    texto = _normalizar_texto(texto).strip()
-    was_truncated = texto.endswith(("...", "…"))
-    if was_truncated:
-        texto = texto.rstrip(".…").rstrip()
-        if not texto:
-            return ""
-
-    if not was_truncated and len(texto) <= max_len and texto.endswith((".", "!", "?", "…")):
-        return texto
-
-    if len(texto) <= max_len and not was_truncated:
-        sentence_end = max(
-            texto.rfind("."),
-            texto.rfind("!"),
-            texto.rfind("?"),
-            texto.rfind("…"),
-        )
-        return texto[:sentence_end + 1].rstrip() if sentence_end >= 0 else ""
-
-    corte = texto[:max_len].rsplit(" ", 1)[0].rstrip()
-    sentence_end = max(
-        corte.rfind("."),
-        corte.rfind("!"),
-        corte.rfind("?"),
-        corte.rfind("…"),
-    )
-    if sentence_end >= 0:
-        return corte[:sentence_end + 1].rstrip()
-    return ""
 
 
 # ── Fechas ────────────────────────────────────────────────────────────────
@@ -186,81 +78,6 @@ def tiene_deportes_arg(articulos: list[dict]) -> bool:
         if any(k in haystack for k in _KEYWORDS_DEPORTES_ARG):
             return True
     return False
-
-
-def _limpiar_preview(text: str) -> str:
-    if not text:
-        return ""
-    text = _normalizar_texto(_html.unescape(text))
-    text = _re.sub(
-        r'(?i)The post .+? first appeared on [^.\n]+\.?\s*$',
-        '', text
-    ).strip()
-    text = _re.sub(
-        r'(?i)\s*The post .+? appeared first on [^.\n]+\.?\s*$',
-        '', text
-    ).strip()
-    text = _re.sub(
-        r'(?is)\s*(?:\[\u2026\]|\[\.\.\.\])?\s*La entrada .+? se public[óo] primero en [^.\n]+\.?\s*$',
-        '', text
-    ).strip()
-    text = _re.sub(
-        r'(?is)\s*(?:\[\u2026\]|\[\.\.\.\])\s*La entrada [^\n]+$',
-        '', text
-    ).strip()
-    text = _re.sub(
-        r'(?im)^\s*La entrada .+? se public[óo] primero en [^\n]+$',
-        '', text
-    ).strip()
-    text = _re.sub(r'<[^>]+>', '', text)
-    text = _re.sub(r"\s+([,.;:!?])", r"\1", text)
-    text = _re.sub(r'([!?])(?=[A-ZÁÉÍÓÚÑ])', r'\1 ', text)
-    text = _re.sub(r"\s*(?:\[\u2026\]|\[\.\.\.\]|\u2026|\.\.\.)\s*$", "", text)
-    text = _re.sub(r"\s*(?:\[\u2026\]|\[\.\.\.\])\s*", " ", text)
-    # Datelines de agencia con o sin coma y con nombres multi-palabra entre paréntesis
-    # Ej: "BRUSELAS 23 Nov. (EUROPA PRESS) -", "Lima 17 Oct. (ANDINA) -", "BUENOS AIRES, 23 nov (NA) —"
-    text = _re.sub(
-        r'^\s*[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑa-záéíóúñ .,\'-]{1,40},?\s*\d{1,2}\s+(?:de\s+)?[A-Za-zÁÉÍÓÚÑáéíóúñ]+\.?\s*\([A-ZÁÉÍÓÚÑa-záéíóúñ0-9\s.]{2,25}\)\s*[–—\-]*\s*',
-        '',
-        text,
-    )
-    # Datelines simples ALL-CAPS al inicio (ej: "BRASILIA.– ", "WASHINGTON — ")
-    text = _re.sub(
-        r'^\s*[A-ZÁÉÍÓÚÑÜÃÕÇ][A-ZÁÉÍÓÚÑÜÃÕÇ\s.,\'-]{2,34}'
-        r'(?:\s*\.\s*[–—\-]+|\s+[–—\-]+|[–—])\s+',
-        '',
-        text,
-    )
-    # Fechas sueltas al inicio de copetes WordPress/FARCO (ej: "16 diciembre, 2026 ")
-    text = _re.sub(
-        r'^\s*\d{1,2}\s+(?:de\s+)?(?:enero|febrero|marzo|abril|mayo|junio|'
-        r'julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre),?\s+\d{4}\s+',
-        '',
-        text,
-        flags=_re.I,
-    )
-    text = _re.sub(r'^\s*\([^)]*\)\s*[–—\-]+\s*', '', text)
-    text = _re.sub(
-        r'\s+(?:Por|por)\s+[^,\n]{2,100},\s*para\s*$',
-        '',
-        text,
-    )
-    # Firmas de autor aisladas o con agencia/ciudad en 1 o 2 líneas
-    # Ej: "Susana Lara - Agencia Tierra Viva\n —Rio Negro", "Nadia Luna—Antalya, Turquía"
-    text = _re.sub(
-        r'(?is)^\s*(?:Por\s+)?[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ\'’-]+(?:\s+[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ\'’-]+){1,3}'
-        r'(?:\s*[-–—]\s*[^\n.!?]{2,50})?(?:\s*\n\s*[-–—]\s*[^\n.!?]{2,50})?\s*$',
-        '',
-        text,
-    )
-    text = _re.sub(
-        r'(?is)^\s*Informe\s+(?:semanal|mensual|especial|t[ée]cnico)\s+de[^\n.!?]+[-–—]\s*$',
-        '',
-        text,
-    )
-    text = _re.sub(r'(?im)^\s*[—-]\s*Corresponsal[^\n]*$', '', text)
-    text = _re.sub(r"[ \t]{2,}", " ", text)
-    return text.strip()
 
 
 def claves_seccion(

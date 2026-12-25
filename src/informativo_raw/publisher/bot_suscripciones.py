@@ -156,10 +156,12 @@ FRASES_MAGICAS = [
 ]
 
 
+from informativo_raw.domain.text import sin_tildes
+
+
 def _normalize(text: str) -> str:
     """Saca acentos y diacríticos, pasa a minúscula."""
-    nfkd = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in nfkd if not unicodedata.combining(c)).lower().strip()
+    return sin_tildes(text).lower().strip()
 
 
 def es_frase_magica(texto: str) -> bool:

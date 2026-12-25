@@ -1,11 +1,6 @@
 """Section construction helpers for the pasquin pipeline."""
 
-import re
-
-
-def _normalizar_clave_seccion(valor: str) -> str:
-    """Colapsa espacios, '/' y '_' para comparar nombres de sección."""
-    return re.sub(r"[\s/_]+", "_", valor.strip().upper()).strip("_")
+from informativo_raw.domain.sections import normalizar_clave_seccion as _normalizar_clave_seccion
 
 
 def armar_sections(
