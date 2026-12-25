@@ -46,10 +46,7 @@ def main():
         sys.exit(1)
 
     # Leer contenido: --content tiene prioridad, después stdin
-    if args.content:
-        content = args.content.strip()
-    else:
-        content = sys.stdin.read().strip()
+    content = args.content.strip() if args.content else sys.stdin.read().strip()
 
     if not content:
         print("Error: no content. Usá --content 'texto' o pipeá a stdin.", file=sys.stderr)

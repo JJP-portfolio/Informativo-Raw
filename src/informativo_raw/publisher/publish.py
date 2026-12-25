@@ -6,10 +6,13 @@ import os
 import sys
 import subprocess
 from datetime import datetime
-from informativo_raw.config import PROJECT_ROOT, PUBLISHER_RUNTIME_DIR
-from informativo_raw.publisher.logging_config import get_logger
-from informativo_raw.config import DB_PATH
+from informativo_raw.config import DB_PATH, PROJECT_ROOT, PUBLISHER_RUNTIME_DIR
+from informativo_raw.domain.dates import (
+    formato_fecha_es as format_date_es,
+)
 from informativo_raw.hitl import HitlStore
+from informativo_raw.infra.telegram import read_chat_id, read_telegram_token, write_chat_id
+from informativo_raw.publisher.logging_config import get_logger
 
 logger = get_logger(__name__)
 
@@ -22,41 +25,23 @@ DOCS_DIR = os.path.join(REPO_DIR, "docs")
 ARCHIVO_DIR = os.path.join(DOCS_DIR, "archivo")
 CHAT_ID_PATH = os.path.join(RUNTIME_DIR, "chat_id.txt")
 
-from informativo_raw.domain.dates import (
-    MONTHS_ES,
-    WEEKDAYS_ES,
-    formato_fecha_es as format_date_es,
-)
-
 
 def load_token() -> str:
-    token = os.environ.get("TELEGRAM_TOKEN")
+    token = read_telegram_token()
     if token:
         return token
-    # Fallback: archivo ~/.opencode/telegram_token.txt
-    token_path = os.path.expanduser("~/.opencode/telegram_token.txt")
-    if os.path.exists(token_path):
-        token = open(token_path).read().strip()
-        if token:
-            return token
     logger.error("TELEGRAM_TOKEN no configurado")
     logger.error("  Opción 1: export TELEGRAM_TOKEN='tu-token-aqui'")
-    logger.error("  Opción 2: creá ~/.opencode/telegram_token.txt con el token")
+    logger.error("  Opción 2: creá runtime/publisher/telegram_token.txt con el token")
     sys.exit(1)
 
 
-def load_chat_id() -> str:
-    cid = os.environ.get("TELEGRAM_CHAT_ID")
-    if cid:
-        return cid
-    if os.path.exists(CHAT_ID_PATH):
-        return open(CHAT_ID_PATH).read().strip()
-    return None
+def load_chat_id() -> str | None:
+    return read_chat_id(CHAT_ID_PATH)
 
 
 def save_chat_id(chat_id: str):
-    with open(CHAT_ID_PATH, "w") as f:
-        f.write(chat_id.strip())
+    write_chat_id(chat_id, CHAT_ID_PATH)
     logger.info("chat_id guardado: %s", chat_id)
 
 
@@ -359,12 +344,12 @@ def git_push():
         subprocess.run(
             ["git", "add", "--", "docs/"],
             cwd=git_root,
-            capture_output=True, text=True, check=True,
+            capture_output=True, text=True, check=True, timeout=30,
         )
         result = subprocess.run(
             ["git", "diff", "--cached", "--quiet"],
             cwd=git_root,
-            capture_output=True,
+            capture_output=True, timeout=30,
         )
         if result.returncode == 0:
             logger.info("Sin cambios nuevos para commit.")
@@ -374,12 +359,12 @@ def git_push():
         subprocess.run(
             ["git", "commit", "-m", f"pasquin {today}"],
             cwd=git_root,
-            capture_output=True, text=True, check=True,
+            capture_output=True, text=True, check=True, timeout=30,
         )
         subprocess.run(
             ["git", "push"],
             cwd=git_root,
-            capture_output=True, text=True, check=True,
+            capture_output=True, text=True, check=True, timeout=30,
         )
         logger.info("Push a GitHub OK")
     except subprocess.CalledProcessError as e:

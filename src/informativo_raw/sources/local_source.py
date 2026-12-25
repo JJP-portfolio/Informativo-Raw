@@ -89,18 +89,18 @@ class LocalSource(BaseSource):
         title = a_tag.get_text(strip=True)
         if not title or not href or len(title) < min_title_len:
             return
-        if href.startswith("#") or href.startswith("javascript:"):
+        if href.startswith(("#", "javascript:")):
             return
         full_url = urljoin(self.home_url, href)
         if full_url in seen:
             return
         seen.add(full_url)
-        
+
         # Opción B: Enriquecer preview automáticamente (solo para los primeros N artículos)
         preview = ""
         if len(articles) < max_preview_enrichment:
             preview = self._extract_preview_from_url(full_url, timeout=self.config.get("preview_timeout", 10))
-        
+
         articles.append(self.normalize({
             "title": title,
             "url": full_url,

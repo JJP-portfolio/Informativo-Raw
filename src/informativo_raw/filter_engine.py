@@ -6,16 +6,35 @@ from datetime import datetime, timedelta
 from informativo_raw.config import DB_PATH
 from informativo_raw.domain.text import limpiar_preview as _limpiar_preview
 from informativo_raw.source_policy import (
-    CABLES_REF_EN, CABLES_REF_ES, COMUNITARIAS_AR,
-    ECONOMIC_GROUPS, MAINSTREAM_CONTRASTE, NON_ARGENTINE_SOURCES,
-    SOURCE_CONFIDENCE, SUR_GLOBAL_SOURCES,
-    TIER_CABLES, TIER_CABLES_EN, TIER_CABLES_ES, TIER_COMUNITARIAS, TIER_FACTCHECK,
-    TIER_INFOBAE, TIER_MAINSTREAM, TIER_ORDER, TIER_SECUNDARIAS, TIER_ZO,
-    ZO_OTHER, ZO_STRICT,
-    get_credibility_threshold, get_scrape_frequency,
-    get_source_confidence,
-    grupo_economico, max_por_fuente, max_por_grupo, penalizar_por_feedback,
-    tier_de_fuente, update_source_confidence,
+    CABLES_REF_EN as CABLES_REF_EN,
+    CABLES_REF_ES as CABLES_REF_ES,
+    COMUNITARIAS_AR as COMUNITARIAS_AR,
+    ECONOMIC_GROUPS as ECONOMIC_GROUPS,
+    MAINSTREAM_CONTRASTE as MAINSTREAM_CONTRASTE,
+    NON_ARGENTINE_SOURCES as NON_ARGENTINE_SOURCES,
+    SOURCE_CONFIDENCE as SOURCE_CONFIDENCE,
+    SUR_GLOBAL_SOURCES as SUR_GLOBAL_SOURCES,
+    TIER_CABLES as TIER_CABLES,
+    TIER_CABLES_EN as TIER_CABLES_EN,
+    TIER_CABLES_ES as TIER_CABLES_ES,
+    TIER_COMUNITARIAS as TIER_COMUNITARIAS,
+    TIER_FACTCHECK as TIER_FACTCHECK,
+    TIER_INFOBAE as TIER_INFOBAE,
+    TIER_MAINSTREAM as TIER_MAINSTREAM,
+    TIER_ORDER as TIER_ORDER,
+    TIER_SECUNDARIAS as TIER_SECUNDARIAS,
+    TIER_ZO as TIER_ZO,
+    ZO_OTHER as ZO_OTHER,
+    ZO_STRICT as ZO_STRICT,
+    get_credibility_threshold as get_credibility_threshold,
+    get_scrape_frequency as get_scrape_frequency,
+    get_source_confidence as get_source_confidence,
+    grupo_economico as grupo_economico,
+    max_por_fuente as max_por_fuente,
+    max_por_grupo as max_por_grupo,
+    penalizar_por_feedback as penalizar_por_feedback,
+    tier_de_fuente as tier_de_fuente,
+    update_source_confidence as update_source_confidence,
 )
 
 # ── Carga de keywords desde YAML (con fallback a hardcoded) ────────────
@@ -25,7 +44,7 @@ _KEYWORDS_CACHE = None
 
 def cargar_keywords(ruta: str | None = None) -> dict:
     """Carga keywords desde filter_keywords.yaml con cache.
-    
+
     Si no hay YAML o falla, devuelve dict vacío (se usan los hardcodeados).
     """
     global _KEYWORDS_CACHE
@@ -462,9 +481,7 @@ def es_junk_title(articulo: dict) -> bool:
     titulo = (articulo.get("title") or "").strip()
     if not titulo or len(titulo) < JUNK_SHORT_TITLE:
         return True
-    if JUNK_TITLE_PATTERNS.match(titulo.lower()):
-        return True
-    return False
+    return bool(JUNK_TITLE_PATTERNS.match(titulo.lower()))
 
 
 def es_horoscopo(articulo: dict) -> bool:
@@ -964,7 +981,7 @@ MISINFO_TYPES = {
 
 def clasificar_desinformacion(articulo: dict) -> dict:
     """Clasifica el tipo de desinformacion segun Wardle (2017).
-    
+
     Returns:
         Dict con:
         - 'tipo': str | None (el tipo de desinformacion detectado)
@@ -1048,10 +1065,10 @@ RELIABILITY_TIERS = {
 
 def get_credibility_score(articulo: dict) -> dict:
     """Calcula score de credibilidad compuesto para un articulo.
-    
+
     Considera: confianza base de la fuente + ajuste historico
     + penalizaciones por contenido detectado.
-    
+
     Returns:
         Dict con:
         - 'score': float (0-10)
@@ -1404,7 +1421,7 @@ def score_noticiabilidad_comunitaria(
 #
 # Detecta temas que estan siendo cubiertos por fuentes comunitarias/alternativas
 # pero NO por el mainstream (Clarin, La Nacion, Pagina12, Infobae).
-# 
+#
 # Inspirado en el "Blindspot" de Ground News: muestra qué lado del espectro
 # NO está cubriendo una noticia.
 
@@ -1416,14 +1433,14 @@ BLINDSPOT_ALTERNATIVAS = (
 
 def detectar_blindspots(articulos: list[dict], horas: int = 72) -> list[dict]:
     """Detecta temas cubiertos por alternativas pero no por mainstream.
-    
+
     Optimizado: una sola conexion SQL, consultas agrupadas con IN,
     sin N×M queries individuales.
-    
+
     Args:
         articulos: Lista de artículos (tipicamente de las últimas N horas)
         horas: Ventana de tiempo para buscar cobertura
-    
+
     Returns:
         Lista de dicts con:
         - 'id': int | None (id del artículo si está disponible)

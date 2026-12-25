@@ -76,10 +76,7 @@ def _es_contenido_completo(text: str) -> bool:
         r"plan\s+premium",
     ]
     first_500 = text[:500].lower()
-    for pat in teaser_patterns:
-        if re.search(pat, first_500):
-            return False
-    return True
+    return all(not re.search(pat, first_500) for pat in teaser_patterns)
 
 
 def _extraer_jsonld(html: str) -> dict | list | None:

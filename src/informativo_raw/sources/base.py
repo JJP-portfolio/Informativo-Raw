@@ -18,7 +18,7 @@ BACKOFF_THRESHOLD = 3           # failures before backoff starts
 
 def get_backoff_wait(source_key: str) -> float:
     """Devuelve cuántos segundos esperar antes de scrapear esta fuente.
-    
+
     Si la fuente falló >= BACKOFF_THRESHOLD veces consecutivas,
     aplica backoff exponencial: base * 2^(failures - threshold).
     """

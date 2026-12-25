@@ -10,7 +10,7 @@ Pipeline para cada artículo sin preview:
 
 Uso:
     python3 batch_enrich_previews.py [--dry-run] [--batch-size 25] [--limit 100] [--cross-source-only]
-    
+
 Opciones:
     --dry-run:           No modifica BD, solo muestra qué se haría
     --batch-size N:      Procesa N artículos por lote (default 25)
@@ -27,10 +27,6 @@ import informativo_raw.preview_utils as preview_utils
 from informativo_raw.config import DB_PATH
 from informativo_raw.sources.preview_matcher import procesar_articulos
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="[%(levelname)s] %(message)s"
-)
 logger = logging.getLogger(__name__)
 
 MAX_PREVIEW_LEN = 500
@@ -43,33 +39,33 @@ def enrich_by_fetch(article_ids: list[int], dry_run: bool = False) -> dict:
     Retorna {id: success}.
     """
     results = {}
-    
+
     conn = None
     try:
         conn = sqlite3.connect(DB_PATH)
         cursor = conn.cursor()
-        
+
         for aid in article_ids:
             cursor.execute("SELECT url, preview FROM articles WHERE id = ?", (aid,))
             row = cursor.fetchone()
-            
+
             if not row:
                 logger.warning(f"[{aid}] Artículo no encontrado")
                 results[aid] = False
                 continue
-            
+
             url, existing_preview = row
-            
+
             # Si ya tiene preview, omitir
             if existing_preview and len(existing_preview.strip()) > 0:
                 logger.debug(f"[{aid}] Ya tiene preview ({len(existing_preview)} chars)")
                 results[aid] = True
                 continue
-            
+
             # Fetch en vivo
             logger.info(f"[{aid}] Fetching URL... {url[:60]}")
             preview = preview_utils.fetch_and_enrich(url, timeout=DEFAULT_TIMEOUT)
-            
+
             if preview:
                 if not dry_run:
                     cursor.execute("UPDATE articles SET preview = ? WHERE id = ?", (preview, aid))
@@ -81,17 +77,19 @@ def enrich_by_fetch(article_ids: list[int], dry_run: bool = False) -> dict:
                 results[aid] = False
     except sqlite3.Error as e:
         logger.error(f"Error de BD: {e}")
-        return {aid: False for aid in article_ids}
+        return dict.fromkeys(article_ids, False)
     finally:
         if conn is not None:
             conn.close()
-    
+
     return results
 
 
 def main():
     import argparse
-    
+
+    logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(message)s")
+
     parser = argparse.ArgumentParser(
         description="Enriquecedor batch de previews offline (cross-source + live fetch)"
     )
@@ -103,66 +101,66 @@ def main():
                         help="Máximo de artículos (default None = todos)")
     parser.add_argument("--cross-source-only", action="store_true",
                         help="Solo matching cross-source, sin fetch URL")
-    
+
     args = parser.parse_args()
-    
+
     cross_source_only = args.cross_source_only
-    
-    logger.info(f"Iniciando enriquecimiento batch...")
+
+    logger.info("Iniciando enriquecimiento batch...")
     logger.info(f"Modo: {'DRY-RUN' if args.dry_run else 'ESCRITURA A BD'}")
     logger.info(f"Batch size: {args.batch_size}")
     logger.info(f"Límite: {args.limit or 'Sin límite (TODO el histórico)'}")
     logger.info(f"Cross-source: HABILITADO | Fetch URL: {'DESHABILITADO' if cross_source_only else 'HABILITADO'}")
-    
+
     try:
         conn = sqlite3.connect(DB_PATH)
         try:
             cursor = conn.cursor()
-            
+
             # Contar artículos sin preview suficiente
             cursor.execute("""
-                SELECT COUNT(*) FROM articles 
+                SELECT COUNT(*) FROM articles
                 WHERE LENGTH(preview) = 0 OR preview IS NULL
             """)
             count_empty = cursor.fetchone()[0]
             logger.info(f"Total de artículos sin preview: {count_empty}")
-            
+
             # Obtener IDs de artículos sin preview
             query = """
-                SELECT id FROM articles 
-                WHERE LENGTH(preview) = 0 OR preview IS NULL 
+                SELECT id FROM articles
+                WHERE LENGTH(preview) = 0 OR preview IS NULL
                 ORDER BY scraped_at DESC
             """
             params = []
             if args.limit:
                 query += " LIMIT ?"
                 params.append(args.limit)
-            
+
             cursor.execute(query, params)
             article_ids = [row[0] for row in cursor.fetchall()]
         finally:
             conn.close()
-        
+
         if not article_ids:
             logger.info("No hay artículos sin preview. ¡Todo está enriquecido!")
             return
-        
+
         logger.info(f"Procesando {len(article_ids)} artículos...")
-        
+
         total_enriched = 0
         total_failed = 0
-        
+
         # FASE 1: Cross-source matching
         logger.info(f"\n{'='*60}")
         logger.info("FASE 1: Cross-source matching (fuentes de fuentes)")
         logger.info(f"{'='*60}")
-        
+
         # Procesar en batches para mostrar progreso
         for i in range(0, len(article_ids), args.batch_size):
             batch = article_ids[i:i + args.batch_size]
             batch_num = (i // args.batch_size) + 1
             total_batches = (len(article_ids) + args.batch_size - 1) // args.batch_size
-            
+
             logger.info(f"\n--- Batch {batch_num}/{total_batches} ({len(batch)} artículos) ---")
             results = procesar_articulos(
                 batch,
@@ -170,17 +168,17 @@ def main():
                 days_window=1,
                 min_score=0.30,
             )
-            
+
             enriched = sum(1 for v in results.values() if v)
             failed = sum(1 for v in results.values() if not v)
             total_enriched += enriched
             total_failed += failed
-            
+
             logger.info(f"Resultado: {enriched} matches, {failed} sin match")
-        
+
         if cross_source_only:
             logger.info(f"\n{'='*60}")
-            logger.info(f"RESUMEN FINAL (solo cross-source)")
+            logger.info("RESUMEN FINAL (solo cross-source)")
             logger.info(f"{'='*60}")
             logger.info(f"Total procesados: {len(article_ids)}")
             logger.info(f"Matches cross-source: {total_enriched}")
@@ -189,45 +187,45 @@ def main():
             logger.info(f"Modo: {'DRY-RUN' if args.dry_run else 'ESCRITURA A BD ✓'}")
             logger.info(f"Completado: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
             return
-        
+
         # FASE 2: Live fetch URL para los que no tuvieron match cross-source
         # Re-consultar BD para obtener IDs que aún no tienen preview
         conn = sqlite3.connect(DB_PATH)
         try:
             cursor = conn.cursor()
             cursor.execute("""
-                SELECT id FROM articles 
-                WHERE LENGTH(preview) = 0 OR preview IS NULL 
+                SELECT id FROM articles
+                WHERE LENGTH(preview) = 0 OR preview IS NULL
                 ORDER BY scraped_at DESC
             """)
             remaining_ids = [row[0] for row in cursor.fetchall()]
         finally:
             conn.close()
-        
+
         if not remaining_ids:
             logger.info("\n¡Todos los artículos tienen preview! No hace falta fetch.")
         else:
             logger.info(f"\n{'='*60}")
             logger.info(f"FASE 2: Live fetch URL ({len(remaining_ids)} restantes)")
             logger.info(f"{'='*60}")
-            
+
             for i in range(0, len(remaining_ids), args.batch_size):
                 batch = remaining_ids[i:i + args.batch_size]
                 batch_num = (i // args.batch_size) + 1
                 total_batches = (len(remaining_ids) + args.batch_size - 1) // args.batch_size
-                
+
                 logger.info(f"\n--- Batch {batch_num}/{total_batches} ({len(batch)} artículos) ---")
                 results = enrich_by_fetch(batch, dry_run=args.dry_run)
-                
+
                 enriched = sum(1 for v in results.values() if v)
                 failed = sum(1 for v in results.values() if not v)
                 total_enriched += enriched
                 total_failed += failed
-                
+
                 logger.info(f"Resultado: {enriched} enriquecidos, {failed} fallaron")
-        
+
         logger.info(f"\n{'='*60}")
-        logger.info(f"RESUMEN FINAL")
+        logger.info("RESUMEN FINAL")
         logger.info(f"{'='*60}")
         logger.info(f"Total procesados: {len(article_ids)}")
         logger.info(f"Enriquecidos: {total_enriched}")
@@ -235,7 +233,7 @@ def main():
         logger.info(f"Tasa: {100 * total_enriched / max(len(article_ids), 1):.1f}%")
         logger.info(f"Modo: {'DRY-RUN (sin cambios a BD)' if args.dry_run else 'ESCRITURA A BD ✓'}")
         logger.info(f"Completado: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-        
+
     except sqlite3.Error as e:
         logger.error(f"Error de BD: {e}")
         sys.exit(1)

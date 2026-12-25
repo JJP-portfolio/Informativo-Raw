@@ -271,6 +271,13 @@ class TestRecibirComprobante:
 
         update.message.photo[-1].get_file.return_value.download_to_drive.side_effect = _fake_download
         context = _make_context()
+        captured: dict[str, object] = {}
+
+        async def _capture_photo(**kwargs):
+            captured["chat_id"] = kwargs["chat_id"]
+            captured["bytes"] = kwargs["photo"].read()
+
+        context.bot.send_photo.side_effect = _capture_photo
         context.user_data = {"email": "usr@ejemplo.com"}
         await bs.recibir_comprobante(update, context)
 
@@ -281,12 +288,8 @@ class TestRecibirComprobante:
         reply = update.message.reply_text.call_args[0][0]
         assert "Recibimos" in reply
         context.bot.send_photo.assert_awaited_once()
-        photo_kwargs = context.bot.send_photo.call_args.kwargs
-        assert photo_kwargs["chat_id"] == 888
-        try:
-            assert photo_kwargs["photo"].read() == b"fake-jpeg-bytes"
-        finally:
-            photo_kwargs["photo"].close()
+        assert captured["chat_id"] == 888
+        assert captured["bytes"] == b"fake-jpeg-bytes"
 
 
 class TestActivar:

@@ -47,6 +47,8 @@ from informativo_raw.publisher.investigacion_texto import (
 )
 
 # ── Análisis de texto (extraído a analisis.py) ──────────────────────
+from informativo_raw.config import PUBLISHER_RUNTIME_DIR
+from informativo_raw.publisher.logging_config import get_logger
 from informativo_raw.publisher.analisis import (
     get_all_text,
     detect_topic,
@@ -64,9 +66,6 @@ _detect_people = detect_people
 _detect_numbers = detect_numbers
 _detect_claims = detect_claims
 _extract_urls_from_text = extract_urls_from_text
-
-from informativo_raw.config import PUBLISHER_RUNTIME_DIR
-from informativo_raw.publisher.logging_config import get_logger
 
 logger = get_logger(__name__)
 
@@ -125,16 +124,16 @@ def _build_lead(thread: list[dict], all_text: str) -> str:
     handle = thread[0].get("author_handle", "?")
     n = len(thread)
     all_lower = all_text.lower()
-    
+
     sentence = f"El usuario @{handle} destapó con un hilo de {n} tweets"
-    
+
     # Detectar tema
     topic = _detect_topic(all_text)
-    
+
     # Reunir temas de múltiples fuentes
     temas = []
     claims = _detect_claims(all_lower)
-    
+
     # De claims
     if claims:
         if any("despid" in c for c in claims):
@@ -143,13 +142,13 @@ def _build_lead(thread: list[dict], all_text: str) -> str:
             temas.append("movimientos corporativos")
         if any("directiva" in c or "director" in c or "gerente" in c for c in claims):
             temas.append("cambios en la directiva")
-    
+
     # Del texto completo
     if "búsqueda" in all_lower or "buscamos" in all_lower or "linkedin" in all_lower:
         temas.append("búsquedas laborales")
     if "marca" in all_lower or "inpi" in all_lower or "registro" in all_lower:
         temas.append("registro de marcas")
-    
+
     # Construir tema_str
     tema_str = ""
     if temas:
@@ -157,7 +156,7 @@ def _build_lead(thread: list[dict], all_text: str) -> str:
             tema_str = f" que revela {temas[0]}"
         else:
             tema_str = " que revela " + ", ".join(temas[:-1]) + " y " + temas[-1]
-    
+
     # Contexto geográfico/empresarial
     orgs = _detect_orgs(all_text)
     context_str = ""
@@ -165,7 +164,7 @@ def _build_lead(thread: list[dict], all_text: str) -> str:
         context_str = f" en {topic}"
     elif orgs:
         context_str = f" en {orgs[0]}"
-    
+
     sentence += f"{tema_str}{context_str}."
     return sentence
 
@@ -174,9 +173,9 @@ def _build_context(thread: list[dict], all_text: str) -> str:
     """Párrafo de contexto: actores, estructura de poder."""
     all_lower = all_text.lower()
     people = _detect_people(all_text)
-    
+
     paragraphs = []
-    
+
     # Personas detectadas
     if people:
         lines = ["**🗂️ Los actores**", ""]
@@ -189,7 +188,7 @@ def _build_context(thread: list[dict], all_text: str) -> str:
                 lines.append(f"• **{name}** — {ctx}")
         if len(lines) > 2:
             paragraphs.append("\n".join(lines))
-    
+
     # Claims contextuales (quién es dueño, qué pasó)
     for claim in _detect_claims(all_lower):
         if any(w in claim.lower() for w in ["vendió", "compró", "quedó", "dueño",
@@ -200,7 +199,7 @@ def _build_context(thread: list[dict], all_text: str) -> str:
             if clean and len(clean) > 20:
                 paragraphs.append(f"**📋 Contexto**\n\n{clean.capitalize()}")
             break
-    
+
     return "\n\n".join(paragraphs) if paragraphs else ""
 
 
@@ -210,7 +209,7 @@ def _build_findings(thread: list[dict], all_text: str) -> str:
     all_lower = all_text.lower()
     numbers = _detect_numbers(all_text)
     paragraphs = []
-    
+
     # Buscar tweets relevantes por tema
     def find_tweet(*keywords):
         """Encuentra el primer tweet que contiene todas las keywords."""
@@ -219,7 +218,7 @@ def _build_findings(thread: list[dict], all_text: str) -> str:
             if all(k.lower() in txt for k in keywords):
                 return tw["text"]
         return None
-    
+
     # ── Tema: dueños / estructura de propiedad ──
     if any(w in all_lower for w in ["dueño", "vendió", "accionista", "fundador"]):
         tw = find_tweet("dueño") or find_tweet("vendió") or find_tweet("accionista")
@@ -229,7 +228,7 @@ def _build_findings(thread: list[dict], all_text: str) -> str:
             if len(clean) > 160:
                 clean = clean[:160].rsplit(' ', 1)[0] + '...'
             paragraphs.append(f"**🏢 Estructura de propiedad**\n\n{clean}")
-    
+
     # ── Tema: nueva directiva ──
     if any(w in all_lower for w in ["directiva", "gerente", "director", "cfo"]):
         tw = find_tweet("directiva") or find_tweet("gerente")
@@ -239,7 +238,7 @@ def _build_findings(thread: list[dict], all_text: str) -> str:
             if len(clean) > 200:
                 clean = clean[:200].rsplit(' ', 1)[0] + '...'
             paragraphs.append(f"**👥 Nueva directiva**\n\n{clean}")
-    
+
     # ── Tema: despidos / conflicto laboral ──
     if any(w in all_lower for w in ["despido", "comunicado", "trabajador"]):
         tw = find_tweet("comunicado") or find_tweet("despido")
@@ -252,7 +251,7 @@ def _build_findings(thread: list[dict], all_text: str) -> str:
             if numbers_text and "al menos" in numbers_text.lower():
                 para += f"\n\n📊 {numbers_text}"
             paragraphs.append(para)
-    
+
     # ── Tema: Canal de la Ciudad / medios ──
     if any(w in all_lower for w in ["canal de la ciudad", "50 millones", "canon"]):
         tw = find_tweet("canal", "ciudad") or find_tweet("50", "millones")
@@ -261,7 +260,7 @@ def _build_findings(thread: list[dict], all_text: str) -> str:
             if len(clean) > 160:
                 clean = clean[:160].rsplit(' ', 1)[0] + '...'
             paragraphs.append(f"**📺 Expansión mediática**\n\n{clean}")
-    
+
     return "\n\n".join(paragraphs) if paragraphs else ""
 
 
@@ -296,12 +295,12 @@ def _build_sources(thread: list[dict],
                    source_data: dict | None = None) -> str:
     """Lista de fuentes del hilo + externas."""
     handle = thread[0].get("author_handle", "?")
-    
+
     lines = ["**📎 Fuentes**", ""]
     lines.append(f"• **Hilo original** de @{handle} ({len(thread)} tweets):")
     lines.append(f"  {thread[0]['url']}")
     lines.append("")
-    
+
     # URLs de todos los tweets (externas al hilo)
     all_urls: list[tuple[str, str]] = []
     seen_urls: set[str] = set()
@@ -311,12 +310,12 @@ def _build_sources(thread: list[dict],
             if url not in seen_urls and domain != "X/Twitter":
                 seen_urls.add(url)
                 all_urls.append((domain, url))
-    
+
     for domain, url in all_urls[:10]:
         lines.append(f"• {domain}")
         lines.append(f"  {url}")
         lines.append("")
-    
+
     # Fuentes externas descartadas (sin acceso o irrelevantes)
     if source_data and source_data.get("skipped"):
         n_blocked = sum(1 for s in source_data["skipped"]
@@ -328,7 +327,7 @@ def _build_sources(thread: list[dict],
         if n_irrelevant:
             lines.append(f"  *({n_irrelevant} fuente(s) descartada(s) — no agregan contexto)*")
         lines.append("")
-    
+
     return "\n".join(lines)
 
 
@@ -343,9 +342,9 @@ def _build_cronica_lead(thread: list[dict], all_text: str) -> str:
     handle = thread[0].get("author_handle", "?")
     n = len(thread)
     all_lower = all_text.lower()
-    
+
     topic = _detect_topic(all_text)
-    
+
     # Detectar temas combinados
     temas = []
     if any(w in all_lower for w in ["despid", "echar", "comunicado"]):
@@ -358,12 +357,12 @@ def _build_cronica_lead(thread: list[dict], all_text: str) -> str:
         temas.append("llegada a la TV")
     if any(w in all_lower for w in ["marca", "inpi", "registro"]):
         temas.append("registro de marcas")
-    
+
     if temas:
         temas_str = ", ".join(temas[:-1]) + " y " + temas[-1] if len(temas) > 1 else temas[0]
     else:
         temas_str = "la interna"
-    
+
     if topic:
         return (f"El usuario @{handle} destapó con un hilo de {n} tweets "
                 f"la historia detrás de {topic}: {temas_str}.")
@@ -382,7 +381,7 @@ def build_informe(
     Compila el texto en formato "Me Enteré por Twitter" listo para Telegram.
     Si excede TELEGRAM_MAX, devuelve múltiples partes separadas por
     ---PARTE---
-    
+
     Args:
         thread: lista de tweets normalizados
         ocr_map: dict {url_imagen: texto_ocr}
@@ -395,15 +394,15 @@ def build_informe(
 
     # Texto base: tweets
     all_text = _get_all_text(thread, ocr_map)
-    
+
     # Agregar transcripciones
     if transcriptions:
         all_text += "\n" + "\n".join(transcriptions)
-    
+
     # Agregar textos de tweets linkeados
     if linked_texts:
         all_text += "\n" + "\n".join(linked_texts)
-    
+
     # Agregar texto de fuentes externas (si agregan contexto)
     if source_data and source_data.get("all_source_text"):
         all_text += "\n" + source_data["all_source_text"]
@@ -411,7 +410,7 @@ def build_informe(
     lines: list[str] = []
 
     # ── Header ─────────────────────────────────────────────────────
-    lines.append(f"📋 **Me Enteré por Twitter** · InformativoRaw")
+    lines.append("📋 **Me Enteré por Twitter** · InformativoRaw")
     lines.append("")
 
     # ── Lead ────────────────────────────────────────────────────────
@@ -512,7 +511,7 @@ def _particionar_texto(lines: list[str]) -> str:
     full = "\n".join(lines)
     if len(full) <= TELEGRAM_MAX:
         return full
-    
+
     parts = []
     current_lines = []
     current_len = 0
@@ -526,7 +525,7 @@ def _particionar_texto(lines: list[str]) -> str:
         current_len += line_len
     if current_lines:
         parts.append("\n".join(current_lines))
-    
+
     result = []
     for i, part in enumerate(parts):
         if i == 0:
@@ -582,7 +581,7 @@ def build_cronica(
                 "text": res["text"],
                 "author": res.get("author", "?"),
             }
-    
+
     # Fallback: indexar por autor si no hay match por URL
     trans_by_author: dict[str, str] = {}
     linked_by_author: dict[str, str] = {}
@@ -794,7 +793,7 @@ def build_narrativo(
 ) -> str:
     """
     Genera un artículo narrativo periodístico a partir de un hilo.
-    
+
     A diferencia de build_cronica (scroll) y build_informe (secciones),
     este formato produce un artículo con flow de texto continuo:
       - Título principal
@@ -816,9 +815,9 @@ def build_narrativo(
         all_text += " " + " ".join(ocr_map.values())
     if transcriptions:
         all_text += " " + " ".join(t.lower() for t in transcriptions)
-    
+
     all_lower = all_text.lower()
-    
+
     # ── Detectar tema principal ──
     TOPICS = {
         "despidos": ["despid", "echar", "desvincul", "cesante"],
@@ -829,12 +828,12 @@ def build_narrativo(
         "conflicto": ["conflicto", "golpe", "guerra", "crisis", "denunci"],
         "justicia": ["legal", "abogad", "juicio", "demanda", "cláusula"],
     }
-    
+
     detected = []
     for topic_key, keywords in TOPICS.items():
         if any(kw in all_lower for kw in keywords):
             detected.append(topic_key)
-    
+
     # ── Lead ──
     topic_map = {
         "despidos": "despidos masivos",
@@ -848,7 +847,7 @@ def build_narrativo(
     temas_str = ", ".join(topic_map.get(t, t) for t in detected[:4])
     if not temas_str:
         temas_str = "una historia que involucra múltiples aristas"
-    
+
     lead = (
         f"**{handle.upper()} DESTAPÓ: {temas_str.upper()}**\n\n"
         f"*Un hilo de {n} tweets que conecta los puntos de una historia "
@@ -856,9 +855,9 @@ def build_narrativo(
         f"Lo que empezó como un hilo en X terminó revelando una trama "
         f"que conecta múltiples aristas. "
     )
-    
+
     lines = [lead, "—", ""]
-    
+
     # ── Indexar enrichments (reusar lógica de build_cronica) ──
     enrichment_by_url: dict[str, dict] = {}
     for res in (linked_results or []):
@@ -877,7 +876,7 @@ def build_narrativo(
                 "text": res["text"],
                 "author": res.get("author", "?"),
             }
-    
+
     trans_by_author: dict[str, str] = {}
     linked_by_author: dict[str, str] = {}
     for res in (linked_results or []):
@@ -888,19 +887,19 @@ def build_narrativo(
             trans_by_author[author] = res["transcription"]
         if res.get("text") and author not in linked_by_author:
             linked_by_author[author] = res["text"]
-    
+
     processed_urls: set[str] = set()
-    
+
     # ── Cuerpo: tweets del thread como narrativa ──
     # Tomamos el texto limpio de cada tweet, sin URLs, formateado como párrafos
-    for i, tw in enumerate(thread):
+    for _i, tw in enumerate(thread):
         text = tw.get("text", "")
         if not text.strip():
             continue
         text_clean = _URL_REGEX.sub('', text).strip()
         if not text_clean:
             continue
-        
+
         # Detectar URLs para enrichments
         has_x_url = False
         for x_url in _extract_x_urls(text):
@@ -908,7 +907,7 @@ def build_narrativo(
             if url_key in processed_urls:
                 continue
             processed_urls.add(url_key)
-            
+
             enrichment = enrichment_by_url.get(url_key)
             if not enrichment:
                 m = re.search(r'/(\w+)/status/\d+', x_url)
@@ -918,7 +917,7 @@ def build_narrativo(
                         enrichment = {"type": "transcription", "text": trans_by_author[author]}
                     elif author in linked_by_author:
                         enrichment = {"type": "linked", "text": linked_by_author[author]}
-            
+
             if enrichment:
                 has_x_url = True
                 display_author = enrichment.get("author", "?")
@@ -936,11 +935,11 @@ def build_narrativo(
                         lines.append("")
                         lines.append(f"> {quote}")
                         lines.append("")
-        
+
         if not has_x_url and text_clean:
             lines.append(text_clean)
             lines.append("")
-    
+
     # ── Fuentes externas ──
     sources_by_url: dict[str, dict] = {}
     if source_data:
@@ -948,7 +947,7 @@ def build_narrativo(
             url = s.get("url", "")
             if url:
                 sources_by_url[url] = s
-    
+
     if sources_by_url:
         lines.append("—")
         lines.append("")
@@ -961,12 +960,12 @@ def build_narrativo(
             if summary:
                 lines.append(f"  {summary}")
             lines.append("")
-    
+
     # ── Footer ──
     lines.append("—")
     lines.append("")
     lines.append(render_cierre_ancla())
-    
+
     return _particionar_texto(lines)
 
 
@@ -976,17 +975,16 @@ def build_narrativo(
 
 def _load_chat_id() -> str | None:
     """Intenta cargar chat_id: env var TELEGRAM_CHAT_ID → chat_id.txt."""
-    cid = os.environ.get("TELEGRAM_CHAT_ID")
-    if cid:
-        return cid
-    if os.path.exists(TELEGRAM_CHAT_FILE):
-        return open(TELEGRAM_CHAT_FILE).read().strip()
-    return None
+    from informativo_raw.infra.telegram import read_chat_id
+
+    return read_chat_id(TELEGRAM_CHAT_FILE)
 
 
 def send_telegram(text: str) -> bool:
     """Envía texto a Telegram, partiendo si es necesario."""
-    token = os.environ.get("TELEGRAM_TOKEN") or ""
+    from informativo_raw.infra.telegram import read_telegram_token
+
+    token = read_telegram_token() or ""
     if not token:
         logger.error("TELEGRAM_TOKEN no configurado")
         return False
@@ -997,10 +995,7 @@ def send_telegram(text: str) -> bool:
     api_url = f"https://api.telegram.org/bot{token}/sendMessage"
 
     # Partir el texto en mensajes
-    if "---PARTE---" in text:
-        parts = text.split("---PARTE---")
-    else:
-        parts = [text]
+    parts = text.split("---PARTE---") if "---PARTE---" in text else [text]
 
     success = True
 
@@ -1079,7 +1074,7 @@ def main():
     # ── Procesar multimedia (OCR + transcripciones) ────────────────
     ocr_map: dict[str, str] = {}
     transcriptions: list[str] = []
-    
+
     if not args.no_media:
         # Imágenes
         all_images = []
@@ -1087,7 +1082,7 @@ def main():
             for img in tw.get("images", []):
                 if img not in all_images:
                     all_images.append(img)
-        
+
         if all_images:
             logger.info("Procesando %d imágenes (OCR)...", len(all_images))
             for img_url in all_images:
@@ -1104,7 +1099,7 @@ def main():
                     except OSError:
                         pass
             logger.info("%d textos extraídos de imágenes", len(ocr_map))
-        
+
         # Videos
         videos_count = sum(1 for tw in all_thread if tw.get("videos"))
         if videos_count:
@@ -1124,7 +1119,7 @@ def main():
     # ── Tweets linkeados (de otros usuarios) ─────────────────────────
     # Siempre se procesan (solo son llamadas a API + posible whisper si hay video)
     linked_texts: list[str] = []
-    
+
     # Extraer URLs de X/Twitter de todos los tweets
     all_thread_text = " ".join(tw.get("text", "") for tw in all_thread)
     x_urls = set()
@@ -1134,13 +1129,13 @@ def main():
         is_thread_url = any(url.rstrip("/") == tw["url"].rstrip("/") for tw in all_thread)
         if not is_thread_url:
             x_urls.add(url)
-    
+
     all_linked_results: list[dict] = []
     if x_urls:
         logger.info("Procesando %d tweet(s) linkeado(s) (de otros usuarios)...", len(x_urls))
         linked_results = process_linked_tweets(list(x_urls))
         all_linked_results = linked_results.get("results", [])
-        
+
         for res in all_linked_results:
             if res["text"]:
                 linked_texts.append(f"[@{res['author']}] {res['text']}")
@@ -1150,7 +1145,7 @@ def main():
                 )
                 if args.show_media:
                     logger.info("Transcripción: %s...", res['transcription'][:200])
-        
+
         if linked_results["transcriptions"]:
             logger.info("%d transcripción(es) de tweets linkeados", len(linked_results["transcriptions"]))
 
@@ -1164,7 +1159,7 @@ def main():
             ocr_text=" ".join(ocr_map.values()) if ocr_map else "",
             transcriptions=" ".join(transcriptions) if transcriptions else "",
         )
-        
+
         n_useful = len(source_data.get("sources", []))
         n_skipped = len(source_data.get("skipped", []))
         logger.info("%d fuente(s) útiles, %d descartada(s)", n_useful, n_skipped)

@@ -36,9 +36,7 @@ def is_continuation(text: str, prev_text: str = "") -> bool:
         return True
     if re.match(r"^(Retomamos|Volviendo|Más\s+(sobre|de)|Y si viene)", value, re.I):
         return False
-    if len(value) < 60 and prev_text:
-        return True
-    return False
+    return bool(len(value) < 60 and prev_text)
 
 
 def clean_for_narrative(text: str) -> str:

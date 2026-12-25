@@ -18,15 +18,15 @@ from informativo_raw.config import DB_PATH
 from informativo_raw.storage.sqlite_store import SqliteStore
 from informativo_raw.classifier import classify_article
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[logging.StreamHandler(sys.stdout)],
-)
 logger = logging.getLogger("backfill")
 
 
 def main():
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        handlers=[logging.StreamHandler(sys.stdout)],
+    )
     store = SqliteStore(DB_PATH)
 
     # Buscar artículos sin clasificar

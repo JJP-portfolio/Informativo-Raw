@@ -14,12 +14,12 @@ from datetime import datetime
 from informativo_raw.config import DB_PATH, PUBLISHER_RUNTIME_DIR
 from informativo_raw.hitl import HitlStore
 from informativo_raw.publisher.formatear_utils import (
-    CANAL_LINK,
-    INTERNAL_SECTIONS,
-    MP_ALIAS,
-    SECTION_EMOJIS,
-    SECTION_ORDER,
-    WHATSAPP_LINK,
+    CANAL_LINK as CANAL_LINK,
+    INTERNAL_SECTIONS as INTERNAL_SECTIONS,
+    MP_ALIAS as MP_ALIAS,
+    SECTION_EMOJIS as SECTION_EMOJIS,
+    SECTION_ORDER as SECTION_ORDER,
+    WHATSAPP_LINK as WHATSAPP_LINK,
     claves_seccion,
     extraer_fuentes,
     generar_cadena,

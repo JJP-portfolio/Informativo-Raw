@@ -8,9 +8,11 @@ Mejoras implementadas (Jun 2026):
 - Manejo robusto de errores por fuente (no cascada)
 """
 
-import sys
+import json
 import logging
-from contextlib import closing
+import os
+import sys
+from contextlib import closing, suppress
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
@@ -23,23 +25,27 @@ from informativo_raw.classifier import classify_article
 from informativo_raw.sources.base import get_source_class
 from informativo_raw.filter_engine import get_scrape_frequency, detectar_blindspots
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=[
-        logging.FileHandler(LOG_PATH),
-        logging.StreamHandler(sys.stdout),
-    ],
-)
 logger = logging.getLogger("main")
+
+
+def _configure_logging() -> None:
+    """Configura el log de archivo recién al ejecutar el scraper, no al importar."""
+    root = logging.getLogger()
+    if root.handlers:
+        return
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        handlers=[
+            logging.FileHandler(LOG_PATH),
+            logging.StreamHandler(sys.stdout),
+        ],
+    )
 
 # ── Contador de ciclos para source pooling ──────────────────────────────
 # Persiste en archivo para que sobreviva entre ejecuciones del timer.
 # Cada invocación del timer de systemd es un proceso nuevo, así que
 # una variable de módulo no sirve.
-import json
-import os
-
 _POOLING_COUNTER_PATH = os.path.join(
     str(RUNTIME_DIR),
     ".scrape_counter.json",
@@ -109,10 +115,8 @@ def _escribir_salud_fuentes(
         os.replace(temporary_path, _SOURCE_HEALTH_PATH)
     except OSError as error:
         logger.warning("No se pudo escribir el reporte de salud de fuentes: %s", error)
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary_path)
-        except FileNotFoundError:
-            pass
 
 
 def _debe_scrapear(source_key: str) -> bool:
@@ -179,6 +183,7 @@ def _procesar_fuente(source_key: str, source_config: dict,
 
 
 def run():
+    _configure_logging()
     ciclo = _leer_contador() + 1
     _escribir_contador(ciclo)
     store = SqliteStore(DB_PATH)
@@ -297,7 +302,7 @@ def run():
 
 def _enrich_fresh_articles(store: SqliteStore, max_articles: int = 10):
     """Enriquece previews de artículos recién scrapeados sin preview.
-    
+
     Corre post-scrape para evitar esperar al batch semanal.
     Limitado a max_articles por ciclo para no alargar el scrape.
     """

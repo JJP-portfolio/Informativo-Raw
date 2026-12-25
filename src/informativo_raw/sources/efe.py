@@ -62,7 +62,7 @@ class EfeSource(BaseSource):
             }))
 
         if not articles:
-            for a_tag in soup.find_all("a", href=re.compile(r"/(?!feed|wp-)")):
+            for a_tag in soup.find_all("a", href=re.compile(r"^(?:https?://[^/]+)?/(?!feed|wp-)")):
                 href = a_tag.get("href", "").strip()
                 title = a_tag.get_text(strip=True)
                 if not title or not href or href in seen:

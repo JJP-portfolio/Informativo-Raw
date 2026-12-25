@@ -84,7 +84,7 @@ def linkedin_login():
         page.click("button[type=submit]")
         page.wait_for_timeout(5000)  # esperar posible verify
 
-        input(f"✅ Logueado. Revisá si hay captcha/verify. Presioná Enter cuando esté listo...")
+        input("✅ Logueado. Revisá si hay captcha/verify. Presioná Enter cuando esté listo...")
 
         context.close()
         print(f"✅ Sesión guardada en {auth_path.absolute()}")

@@ -24,11 +24,11 @@ import sys
 import os
 import tempfile
 
+from PIL import Image, ImageEnhance, ImageFilter
+
 from informativo_raw.publisher.logging_config import get_logger
 
 logger = get_logger(__name__)
-
-from PIL import Image, ImageFilter, ImageEnhance
 
 # ── Config ────────────────────────────────────────────────────────────
 TESSERACT_CMD = "tesseract"
@@ -127,11 +127,7 @@ def ocr(image_path: str, raw: bool = False) -> str:
         raise FileNotFoundError(f"Imagen no encontrada: {image_path}")
 
     # Preprocesar (salvo raw)
-    img_input = None
-    if raw:
-        img_input = image_path
-    else:
-        img_input = preprocess(image_path)
+    img_input = image_path if raw else preprocess(image_path)
 
     # Tesseract sobre un temporal
     fd, tmp_out = tempfile.mkstemp(suffix="_ocr")

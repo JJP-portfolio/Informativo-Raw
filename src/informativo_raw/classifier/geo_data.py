@@ -64,5 +64,6 @@ GEO_AR = {
         "Tres de Febrero": {"partido": "Tres de Febrero"},
         "Ciudadela": {"partido": "Tres de Febrero"},
         "Caseros": {"partido": "Tres de Febrero"},
+        "Ramos Mejía": {"partido": "La Matanza"},
     },
 }

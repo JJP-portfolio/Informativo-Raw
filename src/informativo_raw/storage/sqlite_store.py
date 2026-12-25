@@ -1,14 +1,14 @@
 import logging
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from typing import ClassVar
 
 logger = logging.getLogger(__name__)
 
 
 class SqliteStore:
     # Field sets for token-efficient queries
-    FIELD_SETS = {
+    FIELD_SETS: ClassVar[dict[str, str]] = {
         "minimal": "id, source, title, scraped_at",
         "standard": "id, source, title, preview, category, published_at, scraped_at",
         "full": "*",
@@ -18,7 +18,7 @@ class SqliteStore:
         self.db_path = db_path
         self._init_db()
 
-    MIGRATIONS = [
+    MIGRATIONS: ClassVar[list[tuple[str, str]]] = [
         ("001_add_classification", "ALTER TABLE articles ADD COLUMN classification TEXT DEFAULT '{}'"),
         ("002_add_index_scraped_at", "CREATE INDEX IF NOT EXISTS idx_scraped_at ON articles(scraped_at)"),
         ("003_add_index_source_scraped", "CREATE INDEX IF NOT EXISTS idx_source_scraped ON articles(source, scraped_at DESC)"),
@@ -189,7 +189,7 @@ class SqliteStore:
 
     def save_many(self, articles: list[dict]) -> tuple[int, int]:
         """Guarda múltiples artículos. Usa batch insert para >5 artículos.
-        
+
         Batch insert reduce 2190 transacciones individuales a 1 sola operación.
         """
         if len(articles) > 5:
@@ -252,7 +252,7 @@ class SqliteStore:
         try:
             with self._connect() as conn:
                 conn.executemany(
-                    """INSERT INTO articles 
+                    """INSERT INTO articles
                     (source, title, url, preview, category, author, published_at, classification)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     urls_a_insertar,
@@ -269,7 +269,7 @@ class SqliteStore:
     def get_articles(self, source: str | None = None, limit: int = 100, offset: int = 0,
                      fields: str = "full", hours: int | None = None):
         """Get articles with configurable field set for token efficiency.
-        
+
         Args:
             source: Optional source filter
             limit: Max rows
@@ -304,7 +304,7 @@ class SqliteStore:
 
     def get_articles_by_ids(self, ids: list[int], fields: str = "standard") -> list[dict]:
         """Fetch specific articles by IDs, useful for pasquin pipeline.
-        
+
         Args:
             ids: List of article IDs
             fields: One of 'minimal', 'standard', 'full'

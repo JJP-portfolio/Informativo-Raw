@@ -37,7 +37,7 @@ def _separar_titulo_y_bajada_na(raw_text: str) -> tuple[str, str]:
 class NaSource(BaseSource):
     HOME_URL = "https://noticiasargentinas.com/"
 
-    def fetch_html(self, url: str = None) -> str | None:
+    def fetch_html(self, url: str | None = None) -> str | None:
         url = url or self.HOME_URL
         try:
             headers = {"User-Agent": USER_AGENT}

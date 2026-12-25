@@ -43,6 +43,8 @@ def download_image(url: str) -> str | None:
     Descarga una imagen a un archivo temporal.
     Retorna la ruta al archivo o None si falla.
     """
+    if not url:
+        return None
     ctx = ssl.create_default_context()
     basename = url.split("/")[-1].split("?")[0]
     if "." not in basename:
@@ -64,12 +66,9 @@ def download_image(url: str) -> str | None:
         return local_path
     except Exception as e:
         logger.warning("download_image(%s) falló: %s", url[:80], e)
-        # Limpiar si falló
-        try:
-            os.remove(local_path)
-            os.rmdir(tmp_dir)
-        except OSError:
-            pass
+        import shutil
+
+        shutil.rmtree(tmp_dir, ignore_errors=True)
         return None
 
 
@@ -229,7 +228,7 @@ def process_video(url: str) -> str | None:
     if not video:
         logger.warning("No se pudo descargar el video")
         return None
-    
+
     logger.info("Extrayendo audio...")
     audio = extract_audio(video)
     # Limpiar video
@@ -238,20 +237,20 @@ def process_video(url: str) -> str | None:
         os.rmdir(os.path.dirname(video))
     except OSError:
         pass
-    
+
     if not audio:
         return None
-    
+
     logger.info("Transcribiendo con whisper/%s...", WHISPER_MODEL)
     texto = transcribe_audio(audio)
-    
+
     # Limpiar audio
     try:
         os.remove(audio)
         os.rmdir(os.path.dirname(audio))
     except OSError:
         pass
-    
+
     return texto
 
 
@@ -335,12 +334,12 @@ def _extract_video_url_from_tweet(tweet_data: dict) -> str | None:
 def process_linked_tweet(url: str) -> dict:
     """
     Procesa un tweet linkeado (de X/Twitter) que NO es parte del hilo original.
-    
+
     1. Fetch via API v2
     2. Si tiene video → descargar + transcribir (whisper)
     3. Si tiene imágenes → OCR
     4. Siempre extrae el texto
-    
+
     Returns:
         dict con:
           - url: str — URL original del tweet linkeado
@@ -355,28 +354,28 @@ def process_linked_tweet(url: str) -> dict:
     if not m:
         return {"url": url, "text": "", "transcription": None, "ocr_text": None,
                 "video_url": None, "author": "?"}
-    
+
     tweet_id = m.group(1)
     data = _fetch_tweet(tweet_id)
     if not data or data.get("code") != 200:
         return {"url": url, "text": "", "transcription": None, "ocr_text": None,
                 "video_url": None, "author": "?"}
-    
+
     status = data.get("status") or {}
     text = status.get("text", "")
     author = (status.get("author") or {}).get("screen_name", "?")
-    
+
     transcription = None
     ocr_text = None
     video_url = None
-    
+
     # ¿Tiene video?
     v_url = _extract_video_url_from_tweet(status)
     if v_url:
         video_url = v_url
         logger.info("▶ Video detectado en tweet de @%s (%d chars)", author, len(text[:100]))
         transcription = process_video(v_url)
-    
+
     # ¿Tiene imágenes?
     media = status.get("media") or {}
     photos = media.get("photos", [])
@@ -384,7 +383,7 @@ def process_linked_tweet(url: str) -> dict:
         img_urls = [p["url"] for p in photos if p.get("url")]
         if img_urls:
             ocr_text = process_tweet_images(img_urls)
-    
+
     return {
         "url": url,
         "text": text,
@@ -398,7 +397,7 @@ def process_linked_tweet(url: str) -> dict:
 def process_linked_tweets(urls: list[str]) -> dict:
     """
     Procesa múltiples tweets linkeados.
-    
+
     Returns:
         dict con:
           - texts: list[str] — textos de los tweets
@@ -409,10 +408,10 @@ def process_linked_tweets(urls: list[str]) -> dict:
     texts = []
     transcriptions = []
     results = []
-    
+
     # Filtrar solo URLs de X/Twitter
     x_urls = [u for u in urls if re.match(r'https?://(x\.com|twitter\.com)/', u)]
-    
+
     for url in x_urls:
         result = process_linked_tweet(url)
         results.append(result)
@@ -422,9 +421,9 @@ def process_linked_tweets(urls: list[str]) -> dict:
             transcriptions.append(
                 f"[Transcripción @{result['author']}]\n{result['transcription']}"
             )
-    
+
     all_text = "\n".join(texts + transcriptions)
-    
+
     return {
         "texts": texts,
         "transcriptions": transcriptions,
@@ -440,10 +439,10 @@ def process_linked_tweets(urls: list[str]) -> dict:
 def process_thread_media(thread: list[dict]) -> dict:
     """
     Procesa todo el multimedia de un thread.
-    
+
     Args:
         thread: lista de tweets normalizados (con keys 'text', 'images', etc.)
-        
+
     Returns:
         dict con:
           - ocr_texts: list[str] — textos de OCR de imágenes
@@ -452,7 +451,7 @@ def process_thread_media(thread: list[dict]) -> dict:
     """
     ocr_texts = []
     transcriptions = []
-    
+
     for i, tw in enumerate(thread):
         images = tw.get("images", [])
         if images:
@@ -460,9 +459,9 @@ def process_thread_media(thread: list[dict]) -> dict:
             txt = process_tweet_images(images)
             if txt:
                 ocr_texts.append(f"[OCR tweet {i}]\n{txt}")
-        
+
         # Videos desde media.videos
-        # (los datos de video vienen en el dict raw, 
+        # (los datos de video vienen en el dict raw,
         #  pero lo normalizamos en formatear_investigacion)
         videos = tw.get("videos", [])
         for v in videos:
@@ -471,11 +470,11 @@ def process_thread_media(thread: list[dict]) -> dict:
                 txt = process_video(url)
                 if txt:
                     transcriptions.append(f"[Transcripción tweet {i}]\n{txt}")
-    
+
     all_text = (
         "\n".join(ocr_texts) + "\n" + "\n".join(transcriptions)
     ).strip()
-    
+
     return {
         "ocr_texts": ocr_texts,
         "transcriptions": transcriptions,
@@ -492,9 +491,9 @@ def main():
     if len(sys.argv) < 2:
         print("Uso: python3 media.py <imagen_url|video_url>")
         sys.exit(1)
-    
+
     url = sys.argv[1]
-    
+
     # Detectar tipo por extensión o contenido
     if any(url.lower().endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".gif", ".webp")):
         print(f"Procesando imagen: {url}")

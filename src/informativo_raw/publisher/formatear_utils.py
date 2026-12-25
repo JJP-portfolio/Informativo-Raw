@@ -7,7 +7,7 @@ from informativo_raw.domain.sections import SECTION_EMOJIS, SECTION_ORDER
 from informativo_raw.domain.text import (
     _TRAILING_INCOMPLETE_WORDS,
     limpiar_preview as _limpiar_preview,
-    normalizar_texto as _normalizar_texto,
+    normalizar_texto as _normalizar_texto,  # noqa: F401
     normalizar_titulo as _normalizar_titulo,
     truncar as _truncar,
     truncar_preview as _truncar_preview,

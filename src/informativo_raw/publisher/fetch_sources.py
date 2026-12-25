@@ -16,6 +16,7 @@ Criterios de relevancia:
   - Redundante (misma info que el thread) → descartar
 """
 
+import itertools
 import re
 import sys
 
@@ -187,7 +188,7 @@ def _get_article_text(soup: BeautifulSoup) -> str:
         result = " ".join(texts)
         if len(result) > MIN_CONTENT_CHARS:
             return result
-    
+
     # Fallback: divs con clases de contenido
     for selector in [
         '[itemprop="articleBody"]',
@@ -207,7 +208,7 @@ def _get_article_text(soup: BeautifulSoup) -> str:
             result = " ".join(texts)
             if len(result) > MIN_CONTENT_CHARS:
                 return result
-    
+
     # Último recurso: todos los p del body
     texts = []
     for p in soup.find_all("p"):
@@ -220,13 +221,13 @@ def _get_article_text(soup: BeautifulSoup) -> str:
 def parse_content(html: str, url: str) -> dict:
     """
     Extrae título, autor, fecha y contenido principal de un HTML.
-    
+
     Returns:
         dict con keys: title, author, date, paragraphs, all_text
     """
     soup = BeautifulSoup(html, "lxml")
     _clean_soup(soup)
-    
+
     # Título
     title = ""
     for tag in ["h1", "title", "h2"]:
@@ -236,7 +237,7 @@ def parse_content(html: str, url: str) -> dict:
             if len(title) > 150:
                 title = title[:150]
             break
-    
+
     # Autor (meta tags)
     author = ""
     for meta_name in ["author", "byl", "article:author"]:
@@ -245,7 +246,7 @@ def parse_content(html: str, url: str) -> dict:
         if meta and meta.get("content"):
             author = meta["content"].strip()
             break
-    
+
     # Fecha
     date = ""
     for meta_name in ["date", "article:published_time", "published_date"]:
@@ -254,15 +255,15 @@ def parse_content(html: str, url: str) -> dict:
         if meta and meta.get("content"):
             date = meta["content"][:10]
             break
-    
+
     # Contenido principal
     all_text = _get_article_text(soup)
-    
+
     # Si no hay suficiente contenido, fallback a body text plano
     if len(all_text) < MIN_CONTENT_CHARS:
         all_text = soup.get_text(separator=" ", strip=True)
         all_text = re.sub(r'\s+', ' ', all_text).strip()
-    
+
     # Reponer espacios entre palabras pegadas (bugs de HTML concatenado)
     all_text = re.sub(r'(?<=\s)de([A-ZÁÉÍÓÚ])', r'de \1', all_text)
     all_text = re.sub(r'(?<=\s)del([A-ZÁÉÍÓÚ])', r'del \1', all_text)
@@ -270,10 +271,10 @@ def parse_content(html: str, url: str) -> dict:
     all_text = re.sub(r'([a-zñáéíóú])de([A-ZÁÉÍÓÚ])', r'\1 de \2', all_text)
     all_text = re.sub(r'([a-zñáéíóú])del([A-ZÁÉÍÓÚ])', r'\1 del \2', all_text)
     all_text = re.sub(r'([a-zñáéíóú])en([A-ZÁÉÍÓÚ])', r'\1 en \2', all_text)
-    
+
     # Limitar tamaño
     all_text = all_text[:MAX_SOURCE_CHARS]
-    
+
     return {
         "title": title,
         "author": author,
@@ -314,11 +315,11 @@ def _extract_numbers(text: str) -> set[str]:
 def compute_relevance(source_text: str, thread_text: str) -> float:
     """
     Calcula qué tanto agrega una fuente vs. el thread.
-    
+
     Retorna un score de 0 a 1:
       > 0.3 → relevante (agrega contexto)
       <= 0.3 → descartar (redundante o no aporta)
-    
+
     Criterios:
       - Nuevas entidades (nombres, organizaciones) no mencionadas en el thread
       - Nuevas cifras no mencionadas
@@ -326,28 +327,28 @@ def compute_relevance(source_text: str, thread_text: str) -> float:
     """
     if not source_text or len(source_text) < MIN_CONTENT_CHARS:
         return 0.0
-    
+
     thread_lower = thread_text.lower()
     source_lower = source_text.lower()
-    
+
     # 1. Entidades nuevas
     thread_entities = _extract_entities(thread_text)
     source_entities = _extract_entities(source_text)
     new_entities = source_entities - thread_entities
     entity_score = min(len(new_entities) / 5.0, 0.4)  # max 0.4
-    
+
     # 2. Cifras nuevas
     thread_nums = _extract_numbers(thread_text)
     source_nums = _extract_numbers(source_text)
     new_nums = source_nums - thread_nums
     num_score = min(len(new_nums) / 3.0, 0.3)  # max 0.3
-    
+
     # 3. Disimilitud textual (si es muy similar, no aporta)
     # Bigramas compartidos
     def bigrams(t):
         words = t.split()
-        return set(zip(words, words[1:]))
-    
+        return set(itertools.pairwise(words))
+
     thread_bg = bigrams(thread_lower)
     source_bg = bigrams(source_lower)
     if thread_bg:
@@ -355,19 +356,19 @@ def compute_relevance(source_text: str, thread_text: str) -> float:
         disimilarity_score = max(0, 0.3 - overlap * 0.3)  # menos overlap = más score
     else:
         disimilarity_score = 0.0
-    
+
     return min(entity_score + num_score + disimilarity_score, 1.0)
 
 
 def is_useful(source_text: str, thread_text: str, threshold: float = 0.3) -> bool:
     """
     Determina si una fuente agrega contexto.
-    
+
     Args:
         source_text: texto extraído de la fuente
         thread_text: texto combinado del hilo (tweets + OCR + transcripciones)
         threshold: mínimo score de relevancia
-    
+
     Returns:
         True si la fuente agrega info útil
     """
@@ -387,18 +388,18 @@ def process_sources(
 ) -> dict:
     """
     Pipeline completo de fuentes externas.
-    
+
     1. Extrae URLs de todos los textos
     2. Fetch cada URL
     3. Evalúa relevancia
     4. Devuelve las fuentes útiles
-    
+
     Args:
         thread_text: texto de los tweets del hilo
         ocr_text: texto extraído de imágenes
         transcriptions: texto de transcripciones de audio/video
         max_sources: máximo de fuentes a incluir
-    
+
     Returns:
         dict con:
           - sources: list[dict] — fuentes útiles con {title, url, summary, author, date, all_text}
@@ -408,10 +409,10 @@ def process_sources(
     # Combinar textos para búsqueda de URLs
     combined = f"{thread_text}\n{ocr_text}\n{transcriptions}"
     urls = extract_all_urls(combined)
-    
+
     if not urls:
         return {"sources": [], "skipped": [], "all_source_text": ""}
-    
+
     # Deduplicar por dominio normalizado
     seen_domains = set()
     unique_urls = []
@@ -420,29 +421,29 @@ def process_sources(
         if domain not in seen_domains:
             seen_domains.add(domain)
             unique_urls.append(url)
-    
+
     logger.info("%d fuente(s) externa(s) detectada(s)", len(unique_urls))
-    
+
     sources = []
     skipped = []
-    
+
     for url in unique_urls[:MAX_SOURCES * 2]:  # fetch hasta 2x por si algunas fallan
         logger.info("Fetching: %s...", url[:80])
         html = fetch_page(url)
         if not html:
             skipped.append({"url": url, "reason": "no se pudo acceder"})
             continue
-        
+
         content = parse_content(html, url)
         if len(content["all_text"]) < MIN_CONTENT_CHARS:
             skipped.append({"url": url, "reason": "contenido insuficiente o paywall"})
             continue
-        
+
         # Evaluar relevancia
         if not is_useful(content["all_text"], combined):
             skipped.append({"url": url, "reason": "no agrega contexto vs. el hilo"})
             continue
-        
+
         # Resumir: primeras 2-3 oraciones sustantivas
         sentences = re.split(r'(?<=[.!?])\s+', content["all_text"])
         summary_sentences = []
@@ -463,7 +464,7 @@ def process_sources(
         summary = re.sub(r'([a-zñáéíóú])en([A-ZÁÉÍÓÚ])', r'\1 en \2', summary)
         if len(summary) > 450:
             summary = summary[:450].rsplit(". ", 1)[0] + "."
-        
+
         sources.append({
             "title": content["title"],
             "url": content["url"],
@@ -472,15 +473,15 @@ def process_sources(
             "summary": summary,
             "all_text": content["all_text"],
         })
-        
+
         if len(sources) >= max_sources:
             break
-    
+
     all_source_text = "\n".join(
         f"[Fuente: {s['title'] or s['url']}]\n{s['all_text']}"
         for s in sources
     )
-    
+
     return {
         "sources": sources,
         "skipped": skipped,
@@ -497,7 +498,7 @@ def main():
     if len(sys.argv) < 2:
         print("Uso: python3 sources.py <url> [url2 ...]")
         sys.exit(1)
-    
+
     for url in sys.argv[1:]:
         print(f"\n{'='*60}")
         print(f"Procesando: {url}")

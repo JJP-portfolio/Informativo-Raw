@@ -11,16 +11,29 @@ Usage:
 
 import argparse
 import json
-import os
 import re
 import sqlite3
 from contextlib import closing
 import sys
-import unicodedata
 from datetime import datetime
 
 from informativo_raw.classifier.geo_data import GEO_AR
 from informativo_raw.config import DB_PATH, SOURCES, USER_AGENT
+from informativo_raw.domain.dates import formato_fecha_es
+from informativo_raw.domain.sections import SECTION_EMOJIS, SECTION_ORDER
+from informativo_raw.domain.text import (
+    limpiar_preview as _limpiar_preview,
+    normalizar_texto as _normalizar_texto,
+    normalizar_titulo as _normalizar_titulo,
+    sin_tildes as _sin_tildes,
+    truncar_preview as _truncar_preview,
+)
+from informativo_raw.hitl import HitlStore
+from informativo_raw.pasquin_output import (
+    articulo_to_dict as _serialize_articulo,
+    output_human as _render_human,
+    output_json as _render_json,
+)
 from informativo_raw.storage.sqlite_store import SqliteStore
 from informativo_raw.pasquin_sections import (
     armar_sections as _armar_sections,
@@ -40,13 +53,10 @@ from informativo_raw.filter_engine import (
     SUR_GLOBAL_SOURCES, ZO_OTHER, ZO_STRICT,
     update_source_confidence,
     _extraer_terminos_clave, DEPORTE_ARG_PATTERNS,
-    tier_de_fuente, max_por_fuente,
-    grupo_economico, max_por_grupo,
-    TIER_CABLES, TIER_CABLES_ES, TIER_CABLES_EN,
-    TIER_COMUNITARIAS, TIER_ZO, TIER_MAINSTREAM,
-    TIER_INFOBAE, TIER_SECUNDARIAS, TIER_FACTCHECK,
+    tier_de_fuente, TIER_CABLES, TIER_CABLES_ES, TIER_COMUNITARIAS, TIER_ZO, TIER_MAINSTREAM,
+    TIER_SECUNDARIAS, TIER_FACTCHECK,
     NON_ARGENTINE_SOURCES,
-    SQL_URL_EXCLUDE, MIN_PREVIEW_LEN,
+    MIN_PREVIEW_LEN,
     JUNK_LIST_PATTERN,
     detectar_blindspots,
 )
@@ -56,16 +66,6 @@ from informativo_raw.filter_engine import (
 FUENTES_LOCALES = TIER_ZO | TIER_COMUNITARIAS
 
 ZONA_OESTE_SOURCES = TIER_ZO
-
-from informativo_raw.domain.dates import MONTHS_ES, WEEKDAYS_ES, formato_fecha_es
-from informativo_raw.domain.sections import SECTION_EMOJIS, SECTION_ORDER
-from informativo_raw.domain.text import (
-    limpiar_preview as _limpiar_preview,
-    normalizar_texto as _normalizar_texto,
-    normalizar_titulo as _normalizar_titulo,
-    sin_tildes as _sin_tildes,
-    truncar_preview as _truncar_preview,
-)
 
 # CLIMA se obtiene del SMN via clima_smn.py, no de noticias.
 # Los artículos meteorológicos que sean noticia (ej. "alerta en Córdoba")
@@ -195,17 +195,13 @@ def _es_provincial_amba(texto: str) -> bool:
     if not PROVINCIAL_AMBA_KEYWORDS.search(texto):
         return False
     norm = _sin_tildes(texto)
-    if _menciona_provincia_interior(texto) and not _PBA_ANCHOR_RE.search(norm):
-        return False
-    return True
+    return not (_menciona_provincia_interior(texto) and not _PBA_ANCHOR_RE.search(norm))
 
 CIENCIA_DUDOSA_PATTERNS = re.compile(
     r"(spacex|nasa|bitcoin|cripto|blockchain|"
     r"inteligencia\s+artificial.*\b(nueva|revolucion|increíble|inesperado)\b)",
     re.I,
 )
-
-from informativo_raw.hitl import HitlStore
 
 SECTION_NAMES_MAP = {
     "specific": {
@@ -247,9 +243,7 @@ def es_ciencia_dudosa(articulo: dict) -> bool:
     source = articulo.get("source", "").upper()
     if source in TIER_CABLES or source in TIER_MAINSTREAM:
         return False
-    if source in TIER_COMUNITARIAS:
-        return False
-    return True
+    return source not in TIER_COMUNITARIAS
 
 
 def _cruzar_con_factchecks(articulo: dict) -> list[dict]:
@@ -392,9 +386,12 @@ def _motivo_descarte(articulo: dict, check_femicidio: bool = True) -> str | None
     if source == "EUROPAPRESS":
         cls = _parse_classification(articulo)
         categoria = _sin_tildes(cls.get("topic", {}).get("categoria") or "").lower()
-        if not any(k in categoria for k in ["politica", "geopolitica", "conflicto"]):
-            if not PAISES_RELEVANTES.search(texto) and not es_geopolitica(articulo):
-                return "otros_filtros_editoriales"
+        if (
+            not any(k in categoria for k in ["politica", "geopolitica", "conflicto"])
+            and not PAISES_RELEVANTES.search(texto)
+            and not es_geopolitica(articulo)
+        ):
+            return "otros_filtros_editoriales"
 
     # ── Filtros editoriales por categoría ──
     if es_autoayuda(articulo):
@@ -404,9 +401,10 @@ def _motivo_descarte(articulo: dict, check_femicidio: bool = True) -> str | None
     if es_policial_domestico(articulo):
         return "policial_domestico"
     # Lifestyle: ZO pasa solo con señal vecinal.
-    if es_lifestyle(articulo):
-        if source not in TIER_ZO or not _SENALES_VECINALES_ZO_RE.search(f"{titulo} {preview}"):
-            return "farandula_o_lifestyle"
+    if es_lifestyle(articulo) and (
+        source not in TIER_ZO or not _SENALES_VECINALES_ZO_RE.search(f"{titulo} {preview}")
+    ):
+        return "farandula_o_lifestyle"
     if es_soft_news(articulo):
         return "soft_news"
     if es_publinota(articulo):
@@ -493,12 +491,15 @@ def _motivo_descarte(articulo: dict, check_femicidio: bool = True) -> str | None
     # ── Preview mínimo obligatorio ──
     if preview != "Contenido pendiente de enriquecimiento." and len(preview) < 50:
         return "sin_preview"
-    if source not in TIER_FACTCHECK \
-       and source not in TIER_CABLES \
-       and source not in TIER_MAINSTREAM and source not in TIER_ZO \
-       and source not in TIER_COMUNITARIAS:
-        if len(preview) < MIN_PREVIEW_LEN:
-            return "sin_preview"
+    if (
+        source not in TIER_FACTCHECK
+        and source not in TIER_CABLES
+        and source not in TIER_MAINSTREAM
+        and source not in TIER_ZO
+        and source not in TIER_COMUNITARIAS
+        and len(preview) < MIN_PREVIEW_LEN
+    ):
+        return "sin_preview"
 
     return None
 
@@ -652,9 +653,7 @@ def _needs_preview_enrichment(a: dict) -> bool:
         return True
     if not _truncar_preview(cleaned, 1100):
         return True
-    if len(raw) >= 490 and not raw.endswith((".", "!", "?", "…")):
-        return True
-    return False
+    return len(raw) >= 490 and not raw.endswith((".", "!", "?", "…"))
 
 
 def enrich_articles_previews(articles: list[dict], timeout: int = 15) -> list[dict]:
@@ -672,7 +671,7 @@ def enrich_articles_previews(articles: list[dict], timeout: int = 15) -> list[di
         enriched = preview_enricher.enrich_articles(
             ids_to_enrich, timeout=timeout, force_incomplete=True,
         )
-        enriched_map = {aid: text for aid, text in enriched.items()}
+        enriched_map = dict(enriched)
     except Exception as e:
         print(f"  ⚠ Enrichment HTTP falló: {e}", file=sys.stderr)
 
@@ -681,7 +680,7 @@ def enrich_articles_previews(articles: list[dict], timeout: int = 15) -> list[di
     still_missing: list[dict] = []
     for a in articles:
         aid = a["id"]
-        if aid in enriched_map and enriched_map[aid]:
+        if enriched_map.get(aid):
             preview = _limpiar_preview_enriquecido(
                 a.get("title", ""), enriched_map[aid],
             )
@@ -794,10 +793,10 @@ def _do_expand(aid: int):
     preview = (a.get("preview") or "").strip()
     if preview:
         print(f"{'─' * 56}")
-        print(f"  COPETE:")
+        print("  COPETE:")
         print(f"  {preview}")
     print(f"{'─' * 56}")
-    print(f"  CUERPO COMPLETO (fetch desde URL):")
+    print("  CUERPO COMPLETO (fetch desde URL):")
 
     try:
         import requests
@@ -816,7 +815,7 @@ def _do_expand(aid: int):
             textos = body.get_text(separator="\n", strip=True)
         else:
             textos = soup.get_text(separator="\n", strip=True)
-        lineas = [l.strip() for l in textos.split("\n") if l.strip()]
+        lineas = [linea.strip() for linea in textos.split("\n") if linea.strip()]
         print(f"  {lineas[0][:200]}" if lineas else "  (sin contenido)")
         if len(lineas) > 1:
             print(f"  {lineas[1][:200]}" if len(lineas) > 1 else "")
@@ -869,11 +868,11 @@ def _do_dry_run(articles: list[dict], raw_count: int):
 
     print(f"{'─' * 50}")
     ids_str = ",".join(str(a["id"]) for a in articles)
-    print(f"📝 Para generar con selección manual:")
+    print("📝 Para generar con selección manual:")
     print(f"   python3 pasquin_data.py --ids {ids_str} --enrich | formatear_pasquin.py")
-    print(f"\n📝 Para expandir un artículo:")
-    print(f"   python3 pasquin_data.py --expand ID")
-    print(f"\n📝 Para modo interactivo:")
+    print("\n📝 Para expandir un artículo:")
+    print("   python3 pasquin_data.py --expand ID")
+    print("\n📝 Para modo interactivo:")
     print(f"   python3 pasquin_data.py --review --limit {len(articles)}")
     print(f"{'─' * 50}")
 
@@ -928,7 +927,7 @@ def _do_review(
                     file=sys.stderr,
                 )
                 return []
-            for article, respuesta in zip(pendientes, respuestas):
+            for article, respuesta in zip(pendientes, respuestas, strict=True):
                 if respuesta == "q":
                     print("  → Revisión cancelada.", file=sys.stderr)
                     return []
@@ -1074,12 +1073,6 @@ def _nombre_seccion(sec: str, section_mode: str) -> str:
 
 
 # ── Output (compatibility facade) ────────────────────────────────────────────
-
-from informativo_raw.pasquin_output import (
-    articulo_to_dict as _serialize_articulo,
-    output_human as _render_human,
-    output_json as _render_json,
-)
 
 
 def _articulo_to_dict(a: dict) -> dict:

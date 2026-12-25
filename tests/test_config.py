@@ -10,14 +10,28 @@ import pytest
 
 @pytest.fixture
 def config_mod():
-    """Entrega informativo_raw.config restaurando atributos mutados por reload."""
+    """Entrega informativo_raw.config recargando multimedia sin dejar mutaciones."""
     import informativo_raw.config as config
+    import informativo_raw.config.multimedia as multimedia
 
     orig_has_gpu = config._HAS_GPU
     orig_whisper = config.WHISPER_MODEL
+    orig_mm_gpu = multimedia._HAS_GPU
+    orig_mm_whisper = multimedia.WHISPER_MODEL
     yield config
     config._HAS_GPU = orig_has_gpu
     config.WHISPER_MODEL = orig_whisper
+    multimedia._HAS_GPU = orig_mm_gpu
+    multimedia.WHISPER_MODEL = orig_mm_whisper
+    multimedia._detect_gpu.cache_clear()
+
+
+def _reload_config(config):
+    import informativo_raw.config.multimedia as multimedia
+
+    multimedia._detect_gpu.cache_clear()
+    importlib.reload(multimedia)
+    importlib.reload(config)
 
 
 class TestGpuDetection:
@@ -25,21 +39,21 @@ class TestGpuDetection:
     def test_gpu_presente(self, mock_run, config_mod):
         """nvidia-smi exitoso → _HAS_GPU = True."""
         mock_run.return_value = MagicMock(returncode=0)
-        importlib.reload(config_mod)
+        _reload_config(config_mod)
         assert config_mod._HAS_GPU is True
 
     @patch("subprocess.run")
     def test_gpu_ausente(self, mock_run, config_mod):
         """nvidia-smi falla → _HAS_GPU = False."""
         mock_run.side_effect = FileNotFoundError("nvidia-smi not found")
-        importlib.reload(config_mod)
+        _reload_config(config_mod)
         assert config_mod._HAS_GPU is False
 
     @patch("subprocess.run")
     def test_gpu_timeout(self, mock_run, config_mod):
         """nvidia-smi timeout → _HAS_GPU = False."""
         mock_run.side_effect = subprocess.TimeoutExpired(cmd="nvidia-smi", timeout=5)
-        importlib.reload(config_mod)
+        _reload_config(config_mod)
         assert config_mod._HAS_GPU is False
 
 
@@ -49,7 +63,7 @@ class TestWhisperModel:
         """Con GPU, WHISPER_MODEL = 'turbo'."""
         monkeypatch.delenv("WHISPER_MODEL", raising=False)
         mock_run.return_value = MagicMock(returncode=0)
-        importlib.reload(config_mod)
+        _reload_config(config_mod)
         assert config_mod.WHISPER_MODEL == "turbo"
 
     @patch("subprocess.run")
@@ -57,13 +71,13 @@ class TestWhisperModel:
         """Sin GPU, WHISPER_MODEL = 'tiny'."""
         monkeypatch.delenv("WHISPER_MODEL", raising=False)
         mock_run.side_effect = FileNotFoundError("nvidia-smi not found")
-        importlib.reload(config_mod)
+        _reload_config(config_mod)
         assert config_mod.WHISPER_MODEL == "tiny"
 
     def test_env_override(self, monkeypatch, config_mod):
         """Variable de entorno WHISPER_MODEL tiene prioridad."""
         monkeypatch.setenv("WHISPER_MODEL", "medium")
-        importlib.reload(config_mod)
+        _reload_config(config_mod)
         assert config_mod.WHISPER_MODEL == "medium"
 
 

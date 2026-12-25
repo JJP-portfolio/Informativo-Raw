@@ -19,6 +19,7 @@ Usage:
 
 import json
 import sys
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from typing import Optional
@@ -92,12 +93,11 @@ class Estacion:
 
 def _fetch_weather_data() -> list[dict]:
     """Obtiene el JSON de todas las estaciones desde la API del SMN.
-    
+
     Si la API del SMN devuelve datos stale (>1 hora) o datos que parecen
     incorrectos (temperaturas extremas para la temporada), usa wttr.in como fallback.
     """
-    import time
-    
+
     # Por ahora, usar wttr.in directamente ya que la API del SMN
     # está devolviendo datos con timestamps incorrectos
     return _fetch_wttr_fallback()
@@ -214,8 +214,7 @@ def _traducir_wttr_desc(desc_en: str) -> str:
 def _fetch_wttr_fallback() -> list[dict]:
     """Fallback: fetch weather from wttr.in for key cities."""
     import time
-    import urllib.parse
-    
+
     cities = {
         "Capital Federal": "Buenos Aires,Argentina",
         "Salta": "Salta,Argentina",
@@ -234,9 +233,11 @@ def _fetch_wttr_fallback() -> list[dict]:
         "Comodoro Rivadavia": "Comodoro Rivadavia,Argentina",
         "Ushuaia": "Ushuaia,Argentina",
     }
-    
-    result = []
-    for name, query in cities.items():
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _fetch_city(item: tuple[str, str]) -> dict | None:
+        name, query = item
         try:
             encoded_query = urllib.parse.quote(query)
             url = f"https://wttr.in/{encoded_query}?format=j1"
@@ -247,7 +248,7 @@ def _fetch_wttr_fallback() -> list[dict]:
             temp = float(current.get("temp_C", 0))
             desc_en = current.get("weatherDesc", [{}])[0].get("value", "").strip()
             desc = _traducir_wttr_desc(desc_en)
-            result.append({
+            return {
                 "name": name,
                 "province": name,
                 "weather": {
@@ -258,11 +259,12 @@ def _fetch_wttr_fallback() -> list[dict]:
                     "wind_deg": current.get("winddir16Point", ""),
                 },
                 "updated": int(time.time()),
-            })
+            }
         except Exception:
-            pass
-    
-    return result
+            return None
+
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        return [r for r in executor.map(_fetch_city, cities.items()) if r is not None]
 
 
 def _parse_stations(raw: list[dict]) -> list[Estacion]:
@@ -314,7 +316,7 @@ def _traducir_desc(desc: str) -> str:
     return _traducir_wttr_desc(desc)
 
 
-def generar_bloque_clima(estaciones: list[Estacion] = None) -> str:
+def generar_bloque_clima(estaciones: list[Estacion] | None = None) -> str:
     """Genera el bloque de clima formateado para el segundo mensaje.
 
     Formato:

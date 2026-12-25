@@ -1,6 +1,5 @@
 """Editorial scoring and filtering settings."""
 
-from .paths import FILTER_KEYWORDS_PATH
 
 CREDIBILITY_THRESHOLD = {
     "cables": 0.2,

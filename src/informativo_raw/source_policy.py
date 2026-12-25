@@ -8,7 +8,7 @@ from informativo_raw.config import DB_PATH, RUNTIME_DIR
 
 def get_credibility_threshold(source_key: str) -> float:
     """Devuelve el umbral de credibilidad (0-1) para una fuente.
-    
+
     Un artículo DEBE tener credibility score >= este umbral para publicarse.
     El score se normaliza de escala 1-10 a 0-1 dividiendo por 10.
     """
@@ -158,7 +158,7 @@ def tier_de_fuente(source: str) -> int:
 
 def max_por_fuente(source: str) -> int:
     """Máximo de artículos por fuente individual.
-    
+
     Por tier: CABLES=3, COMUNITARIAS=3, ZO=2, MAINSTREAM=2, INFOBAE=1.
     """
     s = source.upper()
@@ -177,7 +177,7 @@ def max_por_fuente(source: str) -> int:
 
 def get_scrape_frequency(source: str) -> int:
     """Devuelve cada cuántos ciclos se debe scrapear esta fuente.
-    
+
     Returns:
         int: 1 = cada ciclo, 2 = cada 2 ciclos, etc.
     """
@@ -272,12 +272,12 @@ def update_source_confidence(source_key: str, was_discarded: bool):
 
 def penalizar_por_feedback(url: str | None = None, source_key: str | None = None):
     """Penaliza credibility basado en feedback de usuarios.
-    
+
     Si un artículo fue reportado como basura, baja el score de su fuente.
     Si una fuente acumula muchos reportes en 24h, baja su score temporalmente.
     """
     cache = _load_confidence_cache()
-    
+
     conn = None
     try:
         conn = sqlite3.connect(DB_PATH)
@@ -305,7 +305,7 @@ def penalizar_por_feedback(url: str | None = None, source_key: str | None = None
     finally:
         if conn is not None:
             conn.close()
-    
+
     _save_confidence_cache(cache)
 
 

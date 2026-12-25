@@ -46,11 +46,11 @@ def extract_preview_from_html(html: str, url: str) -> str:
     """Extrae el primer párrafo significativo de HTML con 7 estrategias progresivas."""
     try:
         soup = BeautifulSoup(html, "html.parser")
-        
+
         # Eliminar scripts, styles, nav, etc.
         for tag in soup(["script", "style", "nav", "footer", "aside"]):
             tag.decompose()
-        
+
         # Estrategia 1: Buscar <p> con clase "lead", "excerpt", "summary"
         for p in soup.find_all("p", class_=True):
             classes = p.get("class", [])
@@ -58,7 +58,7 @@ def extract_preview_from_html(html: str, url: str) -> str:
                 text = p.get_text(separator=" ", strip=True)
                 if len(text) > 20 and not _es_boilerplate(text):
                     return text[:MAX_PREVIEW_LEN]
-        
+
         # Estrategia 2: Primer párrafo después de título
         for tag in soup.find_all(["h1", "h2"]):
             next_p = tag.find_next("p")
@@ -66,14 +66,14 @@ def extract_preview_from_html(html: str, url: str) -> str:
                 text = next_p.get_text(separator=" ", strip=True)
                 if len(text) > 20 and not _es_boilerplate(text):
                     return text[:MAX_PREVIEW_LEN]
-        
+
         # Estrategia 3: Primer <p> no vacío dentro de <article>
         article = soup.find("article") or soup.find(class_="post-content") or soup.find(class_="entry-content")
         if article:
             result = _primer_parrafo_valido(soup, article)
             if result:
                 return result
-        
+
         # Estrategia 4: Cualquier <p> no vacío (saltando boilerplate)
         result = _primer_parrafo_valido(soup)
         if result:

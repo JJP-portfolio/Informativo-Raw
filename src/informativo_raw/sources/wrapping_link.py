@@ -44,7 +44,7 @@ class WrappingLinkSource(BaseSource):
 
         for wrapper in soup.select(wrapper_sel):
             href = wrapper.get("href", "").strip()
-            if not href or href.startswith("#") or href.startswith("javascript:"):
+            if not href or href.startswith(("#", "javascript:")):
                 continue
             full_url = urljoin(url, href)
             if not full_url.startswith("http"):

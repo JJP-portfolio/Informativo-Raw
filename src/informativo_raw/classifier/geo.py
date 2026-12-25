@@ -1,7 +1,7 @@
 import re
-import unicodedata
 
 from informativo_raw.classifier.geo_data import GEO_AR
+from informativo_raw.domain.text import sin_tildes
 
 # ── spaCy NER (optional, graceful degradation) ──────────────────────────
 
@@ -23,7 +23,7 @@ def _get_nlp():
 
 def _ner_geo_entities(text: str) -> list[dict]:
     """Extract geographic entities using spaCy NER.
-    
+
     Returns list of dicts with 'text' (entity text) and 'label' (LOC, MISC, etc.)
     Empty list if spaCy unavailable or no entities found.
     """
@@ -39,9 +39,6 @@ def _ner_geo_entities(text: str) -> list[dict]:
 
 
 # ── Normalization helpers ────────────────────────────────────────────────
-
-
-from informativo_raw.domain.text import sin_tildes
 
 
 def _normalize(text: str) -> str:
@@ -62,14 +59,14 @@ _LOOKUP_CACHE = None
 
 def _build_lookup_indexes():
     """Build normalized lookup dicts for localidades, partidos, provincias.
-    
+
     Cached at module level after first call — ~60 entries total, negligible
     memory cost, avoids rebuilding on every article.
     """
     global _LOOKUP_CACHE
     if _LOOKUP_CACHE is not None:
         return _LOOKUP_CACHE
-    
+
     localidades_rev = {}
     for loc_name, loc_info in GEO_AR["localidades"].items():
         key = _normalize(loc_name)
@@ -105,15 +102,15 @@ SOURCE_GEO = {
 
 def _match_ner_entity(entities: list[dict]) -> dict | None:
     """Try to match NER entities against the geo gazetteer.
-    
+
     Returns a classification dict (same shape as classify_geo returns)
     if a match is found, or None.
     """
     localidades_rev, partidos_rev, provincias_rev = _build_lookup_indexes()
-    
+
     for ent in entities:
         norm = _normalize(ent["text"])
-        
+
         # Check localidades first (most specific)
         if norm in localidades_rev:
             info = localidades_rev[norm]
@@ -129,7 +126,7 @@ def _match_ner_entity(entities: list[dict]) -> dict | None:
                 result["provincia"] = prov
                 result["iso_provincia"] = GEO_AR["provincias"][prov]
             return result
-        
+
         # Check partidos
         if norm in partidos_rev:
             info = partidos_rev[norm]
@@ -141,7 +138,7 @@ def _match_ner_entity(entities: list[dict]) -> dict | None:
                 "pais": "AR",
             }
             return result
-        
+
         # Check provincias
         if norm in provincias_rev:
             info = provincias_rev[norm]
@@ -152,13 +149,13 @@ def _match_ner_entity(entities: list[dict]) -> dict | None:
                 "pais": "AR",
             }
             return result
-    
+
     return None
 
 
 def classify_geo(title: str, preview: str, source: str) -> dict:
     """Clasifica geográficamente un artículo.
-    
+
     Usa dos estrategias en orden:
     1. NER con spaCy (si está disponible) — mejor para entidades multi-palabra
     2. Keyword matching contra el gazetteer — fallback robusto

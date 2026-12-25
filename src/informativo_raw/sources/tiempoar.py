@@ -179,7 +179,7 @@ class TiempoArSource(BaseSource):
                 continue
 
             href = (link_el.get("href") or "").strip()
-            if not href or href.startswith("#") or href.startswith("javascript:"):
+            if not href or href.startswith(("#", "javascript:")):
                 continue
 
             full_url = urljoin(base_url, href)

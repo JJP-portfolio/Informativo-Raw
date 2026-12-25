@@ -6,7 +6,7 @@ import sqlite3
 
 def _do_coverage_report(articles: list[dict], as_json: bool = False):
     """Genera un reporte de cobertura cross-source.
-    
+
     Muestra clusters de noticias ordenados por cantidad de fuentes,
     para que el usuario pueda ver qué temas tienen más cobertura
     y decidir qué incluir en el noticiero.
@@ -62,7 +62,7 @@ def _do_coverage_report(articles: list[dict], as_json: bool = False):
         return
 
     print(f"\n{'=' * 60}")
-    print(f"📊 REPORTE DE COBERTURA CROSS-SOURCE")
+    print("📊 REPORTE DE COBERTURA CROSS-SOURCE")
     print(f"{'=' * 60}")
 
     if multi:
@@ -100,11 +100,10 @@ def _do_coverage_report(articles: list[dict], as_json: bool = False):
 
 def _do_quality_report(store, hours: int = 72, as_json: bool = False):
     """Reporte de calidad de datos en la base.
-    
+
     Muestra métricas sobre previews, clasificación, fuentes activas,
     y otros indicadores de salud del pipeline.
     """
-    import sqlite3
     from contextlib import closing
 
     window_param = f"-{int(hours)} hours"
@@ -192,7 +191,7 @@ def _do_quality_report(store, hours: int = 72, as_json: bool = False):
         return
 
     print(f"\n{'=' * 60}")
-    print(f"📈 REPORTE DE CALIDAD DE DATOS")
+    print("📈 REPORTE DE CALIDAD DE DATOS")
     print(f"{'=' * 60}")
     print(f"  Período:        últimas {hours} horas")
     print(f"  Total artículos: {total}")
@@ -215,7 +214,7 @@ def _do_quality_report(store, hours: int = 72, as_json: bool = False):
 
     # Top fuentes
     print(f"\n  {'─' * 40}")
-    print(f"  TOP 15 FUENTES ACTIVAS")
+    print("  TOP 15 FUENTES ACTIVAS")
     print(f"  {'─' * 40}")
     for row in fuentes[:15]:
         source = row["source"]

@@ -20,12 +20,12 @@ Requiere: python-telegram-bot (pip install python-telegram-bot)
 Token: TELEGRAM_TOKEN (el mismo que el bot del canal, variable de entorno)
 """
 
+from contextlib import suppress
 import logging
 import os
 import re
 import sqlite3
 import sys
-import unicodedata
 from datetime import datetime
 
 from telegram import Update
@@ -37,6 +37,7 @@ from telegram.ext import (
     filters,
 )
 from informativo_raw.config import DB_PATH, PUBLISHER_RUNTIME_DIR
+from informativo_raw.domain.text import sin_tildes
 
 logger = logging.getLogger(__name__)
 
@@ -156,9 +157,6 @@ FRASES_MAGICAS = [
 ]
 
 
-from informativo_raw.domain.text import sin_tildes
-
-
 def _normalize(text: str) -> str:
     """Saca acentos y diacríticos, pasa a minúscula."""
     return sin_tildes(text).lower().strip()
@@ -229,10 +227,8 @@ def init_db():
         "ALTER TABLE suscriptores ADD COLUMN monto INTEGER",
         "ALTER TABLE suscriptores ADD COLUMN esperando_confirmacion INTEGER DEFAULT 0",
     ]:
-        try:
-            conn.execute(col_sql)
-        except sqlite3.OperationalError:
-            pass  # ya existe
+        with suppress(sqlite3.OperationalError):
+            conn.execute(col_sql)  # ya existe
     conn.commit()
     conn.close()
 
@@ -461,9 +457,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "La información es un derecho, no un privilegio. "
         "Software libre.\n\n"
         "Si querés recibir el contenido extra, tenemos una membresía "
-        f"con el **Newsletter para Gente BIP** (Bery Important People) "
+        "con el **Newsletter para Gente BIP** (Bery Important People) "
         "+ el Newsletter Mensual.\n\n"
-        f"La suscripción es de $2600 por mes —o lo que consideres "
+        "La suscripción es de $2600 por mes —o lo que consideres "
         "que vale este proyecto o que puedas aportar— y con eso "
         "ya estás ayudando a hacerlo crecer. El alias te lo damos "
         "cuando nos escribas.\n\n"
@@ -531,8 +527,8 @@ async def detectar_mail(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 # Pasó el filtro
                 set_esperando_confirmacion(sid, 0)
 
-                # Notificar al admin
-                try:
+                # Notificar al admin (ya loggeado por _notify_admin_async)
+                with suppress(Exception):
                     await _notify_admin_async(
                         context,
                         f"🔶 **Filtro superado — tier 5**\n\n"
@@ -543,8 +539,6 @@ async def detectar_mail(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         "El usuario confirmó que es su máximo. "
                         "Activá con `/activar` o ignorá.",
                     )
-                except Exception:
-                    pass  # ya loggeado por _notify_admin_async
 
                 await update.message.reply_text(get_tier_5_aceptado())
             else:
@@ -552,8 +546,8 @@ async def detectar_mail(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 rechazar_suscriptor(sid)
                 await update.message.reply_text(get_tier_5_rechazado())
 
-                # Notificar al admin
-                try:
+                # Notificar al admin (no crítica)
+                with suppress(Exception):
                     await _notify_admin_async(
                         context,
                         f"❌ **Tier 5 rechazado**\n\n"
@@ -564,8 +558,6 @@ async def detectar_mail(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         "No matcheó las frases mágicas. "
                         "Devolvé la plata por MP.",
                     )
-                except Exception:
-                    pass  # notificación admin no crítica
             return
 
     # ── Detección de mail normal ────────────────────────────────────
@@ -673,12 +665,13 @@ async def recibir_comprobante(update: Update, context: ContextTypes.DEFAULT_TYPE
                 f"**Usuario:** {username} (id `{user_id}`)\n"
                 f"**ID suscriptor:** `{suscriptor_id}`{monto_ayuda}"
             )
-            await context.bot.send_photo(
-                chat_id=admin_chat_id,
-                photo=open(filepath, "rb"),
-                caption=msg,
-                parse_mode="Markdown",
-            )
+            with open(filepath, "rb") as photo_file:
+                await context.bot.send_photo(
+                    chat_id=admin_chat_id,
+                    photo=photo_file,
+                    caption=msg,
+                    parse_mode="Markdown",
+                )
             # Si llegamos acá, el admin está contactable — limpiar stale si existía
             if os.path.exists(STALE_SENTINEL_FILE):
                 os.remove(STALE_SENTINEL_FILE)
@@ -824,7 +817,7 @@ async def rechazar(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    _, user_id, username, mail, estado, _, _ = row
+    _, user_id, _username, mail, _estado, _, _ = row
 
     # Calcular tier
     tier = get_tier(monto)
@@ -951,7 +944,7 @@ async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def setadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Comando /setadmin — re-registra el chat_id del admin manualmente.
-    
+
     También informa el estado actual de la configuración.
     """
     if not is_admin(update):
@@ -970,7 +963,7 @@ async def setadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def reportar(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Permite a usuarios reportar un artículo como basura.
-    
+
     Uso: /reportar <URL> [razón opcional]
     """
     text = (update.message.text or "").strip()
@@ -982,13 +975,13 @@ async def reportar(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="Markdown",
         )
         return
-    
+
     url = parts[1]
     razon = parts[2] if len(parts) > 2 else ""
-    
+
     user_id = update.effective_user.id
     username = update.effective_user.username or ""
-    
+
     try:
         conn = sqlite3.connect(DB_PATH)
         conn.execute(
@@ -1003,7 +996,7 @@ async def reportar(update: Update, context: ContextTypes.DEFAULT_TYPE):
             + (f"\n  Razón: {razon}" if razon else ""),
             parse_mode="Markdown",
         )
-        
+
         # Notificar al admin
         try:
             admin_msg = (
@@ -1023,19 +1016,15 @@ async def reportar(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 def load_token() -> str:
-    """Carga el token de Telegram con fallback a archivo."""
-    token = os.environ.get("TELEGRAM_TOKEN")
+    """Carga el token de Telegram con fallback a archivo en runtime."""
+    from informativo_raw.infra.telegram import read_telegram_token
+
+    token = read_telegram_token()
     if token:
         return token
-    # Fallback: archivo ~/.opencode/telegram_token.txt
-    token_path = os.path.expanduser("~/.opencode/telegram_token.txt")
-    if os.path.exists(token_path):
-        token = open(token_path).read().strip()
-        if token:
-            return token
     print("ERROR: TELEGRAM_TOKEN no configurado")
     print("  Opción 1: export TELEGRAM_TOKEN='tu-token-aqui'")
-    print("  Opción 2: creá ~/.opencode/telegram_token.txt con el token")
+    print("  Opción 2: creá runtime/publisher/telegram_token.txt con el token")
     sys.exit(1)
 
 

@@ -18,12 +18,12 @@ import sys
 from datetime import datetime
 
 from informativo_raw.publisher.formatear_utils import (
-    CANAL_LINK,
-    INTERNAL_SECTIONS,
-    MP_ALIAS,
-    SECTION_EMOJIS,
-    SECTION_ORDER,
-    WHATSAPP_LINK,
+    CANAL_LINK as CANAL_LINK,
+    INTERNAL_SECTIONS as INTERNAL_SECTIONS,
+    MP_ALIAS as MP_ALIAS,
+    SECTION_EMOJIS as SECTION_EMOJIS,
+    SECTION_ORDER as SECTION_ORDER,
+    WHATSAPP_LINK as WHATSAPP_LINK,
     claves_seccion,
     extraer_fuentes,
     generar_cadena,
@@ -73,10 +73,7 @@ def _particionar_mensajes(texto: str, max_chars: int) -> list[str]:
     partes: list[str] = []
     while len(texto) > max_chars:
         corte = texto.rfind("\n", 0, max_chars)
-        if corte == -1:
-            corte = max_chars
-        else:
-            corte = corte + 1
+        corte = max_chars if corte == -1 else corte + 1
         partes.append(texto[:corte].rstrip("\n"))
         texto = texto[corte:].lstrip("\n")
     if texto.strip():
@@ -86,25 +83,25 @@ def _particionar_mensajes(texto: str, max_chars: int) -> list[str]:
 
 def main():
     data = json.load(sys.stdin)
-    
+
     # Pasquin (solo noticias, sin fuentes)
     texto_pasquin = formatear_texto_completo(data)
-    
+
     # Segundo mensaje: fuentes + cierre ANCLA
     segundo = _generar_segundo_mensaje_whatsapp(data)
-    
+
     # Combinar: pasquin y segundo mensaje como bloques separados
     # Cada bloque se particiona individualmente
     todos_los_mensajes = []
-    
+
     # Particionar pasquin
     mensajes_pasquin = _particionar_mensajes(texto_pasquin, WHATSAPP_MAX)
     todos_los_mensajes.extend(mensajes_pasquin)
-    
+
     # Particionar segundo mensaje
     mensajes_segundo = _particionar_mensajes(segundo, WHATSAPP_MAX)
     todos_los_mensajes.extend(mensajes_segundo)
-    
+
     total_chars = 0
     for i, msg in enumerate(todos_los_mensajes, 1):
         if len(todos_los_mensajes) > 1:
@@ -112,7 +109,7 @@ def main():
         sys.stdout.write(msg)
         sys.stdout.write("\n")
         total_chars += len(msg)
-    
+
     sys.stderr.write(f"WhatsApp: {len(todos_los_mensajes)} mensaje(s), {total_chars} caracteres totales\n")
     for i, msg in enumerate(todos_los_mensajes, 1):
         sys.stderr.write(f"  ({i}/{len(todos_los_mensajes)}): {len(msg)} caracteres (max {WHATSAPP_MAX})\n")

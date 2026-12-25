@@ -1,5 +1,6 @@
 """Optional multimedia and transcription settings."""
 
+import functools
 import os
 import shutil
 import subprocess
@@ -7,6 +8,7 @@ import subprocess
 from .paths import PROJECT_ROOT
 
 
+@functools.lru_cache(maxsize=1)
 def _detect_gpu() -> bool:
     try:
         subprocess.run(

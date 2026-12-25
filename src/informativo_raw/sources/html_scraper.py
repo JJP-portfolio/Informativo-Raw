@@ -130,7 +130,7 @@ class HtmlScraperSource(BaseSource):
                 if a_tag:
                     href = a_tag.get("href", "")
 
-            if not href or href.startswith("#") or href.startswith("javascript:"):
+            if not href or href.startswith(("#", "javascript:")):
                 continue
 
             full_url = urljoin(base_url, href)

@@ -17,5 +17,8 @@ def test_runtime_paths_aislados_del_repo():
 
 
 def test_red_real_bloqueada():
-    with pytest.raises(RuntimeError, match="red"):
-        socket.create_connection(("example.com", 80), timeout=1)
+    with (
+        socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock,
+        pytest.raises(RuntimeError, match="red"),
+    ):
+        sock.connect(("93.184.216.34", 80))

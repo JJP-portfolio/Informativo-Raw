@@ -21,6 +21,25 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from telegram import Update
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    MessageHandler,
+    filters,
+)
+
+from informativo_raw.publisher.bot_suscripciones import (
+    COMPROBANTES_DIR,
+    activar,
+    detectar_mail,
+    error_handler,
+    init_db,
+    listar,
+    rechazar,
+    recibir_comprobante,
+    start,
+)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _app_instance: Application | None = None
@@ -42,32 +61,12 @@ logger = logging.getLogger("bot_webhook")
 
 
 def load_token() -> str:
-    token = os.environ.get("TELEGRAM_TOKEN")
+    from informativo_raw.infra.telegram import read_telegram_token
+
+    token = read_telegram_token()
     if token:
         return token
     raise RuntimeError("TELEGRAM_TOKEN no configurado")
-
-
-# Importar bot handlers
-from informativo_raw.publisher.bot_suscripciones import (
-    COMPROBANTES_DIR,
-    init_db,
-    start,
-    activar,
-    rechazar,
-    listar,
-    recibir_comprobante,
-    detectar_mail,
-    error_handler,
-)
-
-from telegram import Update
-from telegram.ext import (
-    Application,
-    CommandHandler,
-    MessageHandler,
-    filters,
-)
 
 
 async def get_app() -> Application:

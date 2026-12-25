@@ -89,7 +89,7 @@ def fetch_tweet(tweet_id: str) -> dict | None:
 def fetch_thread(seed_id: str) -> dict | None:
     """
     Obtiene un hilo completo por ID del tweet semilla usando API v2.
-    
+
     Primero intenta /thread/{id}, luego cae a /status/{id}.
     """
     data = _api_get_v2(f"/thread/{seed_id}")

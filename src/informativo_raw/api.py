@@ -71,7 +71,7 @@ def list_sources():
             "SELECT source, COUNT(*) as count, MAX(scraped_at) as last "
             "FROM articles GROUP BY source ORDER BY count DESC"
         )
-        sources = [{k: row[k] for k in row.keys()} for row in cur.fetchall()]
+        sources = [dict(row) for row in cur.fetchall()]
     return {"sources": sources, "total": len(sources)}
 
 
