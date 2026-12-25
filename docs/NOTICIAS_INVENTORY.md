@@ -5,7 +5,7 @@
 ## Componentes Principales (`src/informativo_raw/`)
 | Módulo | Tipo | Uso en el Sistema | Estado |
 |--------|------|-------------------|--------|
-| `main.py` | Scraper paralelo | Recolecta 89 fuentes configuradas (84 activas) con `ThreadPoolExecutor`, source pooling y reporte en `runtime/source_health.json` | Activo |
+| `main.py` | Scraper paralelo | Recolecta 89 fuentes configuradas (83 activas) con `ThreadPoolExecutor`, source pooling y reporte en `runtime/source_health.json` | Activo |
 | `source_policy.py` | Política de fuentes y tiers | Define `TIER_COMUNITARIAS`, `TIER_ZO`, `TIER_CABLES_*`, `TIER_FACTCHECK`, `TIER_MAINSTREAM`, `TIER_INFOBAE`, `TIER_SECUNDARIAS`, grupos económicos y confianza adaptativa | Activo |
 | `storage/sqlite_store.py` | Persistencia SQLite | Administra `runtime/noticias.db` (modo WAL, migraciones, `articles`, `factchecks`, `filter_cache`) | Activo |
 | `filter_engine.py` + `filter_keywords.yaml` | Motor de filtrado y scoring | Descarta ruido comercial, clickbait, deportes no argentinos y desinformación (Wardle & Derakhshan), y calcula `score_noticiabilidad_comunitaria` (ver `docs/EDITORIAL.md`) | Activo |

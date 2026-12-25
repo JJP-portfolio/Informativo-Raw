@@ -297,22 +297,6 @@ class TestSqliteStoreQueries:
         result = store.get_articles_by_ids([99999])
         assert result == []
 
-    def test_get_articles_standard(self, store):
-        """get_articles_standard tiene preview y category pero no author."""
-        result = store.get_articles_standard(limit=1)
-        assert len(result) >= 1
-        r = result[0]
-        assert "preview" in r
-        assert "category" in r
-        assert "classification" not in r  # full field
-
-    def test_get_articles_minimal(self, store):
-        """get_articles_minimal solo id, source, title, scraped_at."""
-        result = store.get_articles_minimal(limit=1)
-        assert len(result) >= 1
-        r = result[0]
-        assert set(r.keys()) == {"id", "source", "title", "scraped_at"}
-
     def test_update_classification(self, store):
         """update_classification actualiza el campo classification."""
         assert store.update_classification(1, {"geo": "AR", "iptc": "05000"}) is True
@@ -407,48 +391,6 @@ class TestSqliteStoreFactchecks:
         result = store.last_scrape_time("CHEQUEADO")
         assert result is not None
         assert "202" in result  # año 2024+
-
-
-# ── Tests para filter cache (V4) ──────────────────────────────────────────────
-
-class TestFilterCache:
-    @pytest.fixture
-    def store(self, tmp_path):
-        from informativo_raw.storage.sqlite_store import SqliteStore
-        return SqliteStore(str(tmp_path / "filter_cache.db"))
-
-    def test_get_cache_miss(self, store):
-        """URL no cacheada → None."""
-        assert store.get_filter_cache("https://nunca-visto.com") is None
-
-    def test_set_and_get_valid(self, store):
-        """Guardar y recuperar artículo válido."""
-        store.set_filter_cache("https://test.com/valido", is_valid=True)
-        result = store.get_filter_cache("https://test.com/valido")
-        assert result is not None
-        assert result["is_valid"] is True
-
-    def test_set_and_get_invalid(self, store):
-        """Guardar y recuperar artículo inválido."""
-        store.set_filter_cache("https://test.com/basura", is_valid=False, reason="clickbait")
-        result = store.get_filter_cache("https://test.com/basura")
-        assert result is not None
-        assert result["is_valid"] is False
-        assert result["reason"] == "clickbait"
-
-    def test_sobreescribe(self, store):
-        """Misma URL sobreescribe entry anterior."""
-        store.set_filter_cache("https://test.com/cambio", is_valid=True)
-        store.set_filter_cache("https://test.com/cambio", is_valid=False, reason="ia")
-        result = store.get_filter_cache("https://test.com/cambio")
-        assert result["is_valid"] is False
-
-    def test_clean_filter_cache(self, store):
-        """Limpieza no elimina entradas recientes."""
-        store.set_filter_cache("https://test.com/reciente", is_valid=True)
-        store.clean_filter_cache(max_age_hours=72)  # 72hs, recién creado
-        result = store.get_filter_cache("https://test.com/reciente")
-        assert result is not None  # no se borró porque es reciente
 
 
 if __name__ == "__main__":

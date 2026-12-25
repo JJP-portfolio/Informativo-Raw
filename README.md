@@ -1,6 +1,6 @@
 # InformativoRaw — Ecosistema de scraping, IA y automatización de noticias
 
-Sistema que recolecta noticias de **89 fuentes configuradas (84 activas)**
+Sistema que recolecta noticias de **89 fuentes configuradas (83 activas)**
 (agencias, medios nacionales, medios comunitarios/cooperativos y de Zona Oeste
 del GBA), las clasifica por tema y geografía, y las distribuye en Telegram y
 WhatsApp como pasquín. Incluye un pipeline de investigación de hilos de
@@ -14,7 +14,7 @@ obligatoria antes de publicar. Más de **900 tests**.
 
 | Módulo | Qué hace |
 |--------|----------|
-| `main.py` | Recolector paralelo: scrapea 89 fuentes configuradas (84 activas), deduplica y guarda en SQLite |
+| `main.py` | Recolector paralelo: scrapea 89 fuentes configuradas (83 activas), deduplica y guarda en SQLite |
 | `pasquin_data.py` | Selección editorial del pasquín (`--perfil comunitario` por defecto, ventanas diferenciadas, scoring y CLI HITL) |
 | `filter_engine.py` | Filtro de calidad, ruido comercial y credibilidad (taxonomía Wardle & Derakhshan, scoring comunitario AMARC/Kaplún/Walsh, anti-clickbait) |
 | `dedup_engine.py` | Deduplicación y clustering de noticias duplicadas entre medios |
@@ -29,7 +29,7 @@ obligatoria antes de publicar. Más de **900 tests**.
 
 ```
                        ┌─────────────┐
-  84 fuentes activas ─▶│   main.py   │ ──▶ SQLite (noticias.db)
+  83 fuentes activas ─▶│   main.py   │ ──▶ SQLite (noticias.db)
                        └─────────────┘            │
                                                   ▼
                                          ┌──────────────────┐

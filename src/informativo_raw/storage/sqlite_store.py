@@ -135,41 +135,6 @@ class SqliteStore:
             )
             conn.commit()
 
-    # ── Filter cache (V4) ──────────────────────────────────────────────────
-    def get_filter_cache(self, url: str) -> dict | None:
-        """Consulta cache de decisión de filtro para una URL.
-        
-        Returns: dict con {is_valid, reason} o None si no está cacheada.
-        """
-        with sqlite3.connect(self.db_path) as conn:
-            cur = conn.execute(
-                "SELECT is_valid, reason, created_at FROM filter_cache WHERE url = ?",
-                (url,),
-            )
-            row = cur.fetchone()
-            if row:
-                return {"is_valid": bool(row[0]), "reason": row[1], "created_at": row[2]}
-            return None
-
-    def set_filter_cache(self, url: str, is_valid: bool, reason: str = ""):
-        """Guarda decisión de filtro en cache. TTL implícito (se limpia en save_many)."""
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO filter_cache (url, is_valid, reason, created_at)
-                   VALUES (?, ?, ?, datetime('now'))""",
-                (url, 1 if is_valid else 0, reason),
-            )
-            conn.commit()
-
-    def clean_filter_cache(self, max_age_hours: int = 72):
-        """Limpia entradas viejas del cache de filtro."""
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                "DELETE FROM filter_cache WHERE created_at < datetime('now', ?)",
-                (f"-{max_age_hours} hours",),
-            )
-            conn.commit()
-
     def save_article(self, article: dict) -> bool:
         if self.article_exists(article["url"]):
             return False
@@ -320,14 +285,6 @@ class SqliteStore:
                     (limit, offset),
                 )
             return [dict(row) for row in cur.fetchall()]
-
-    def get_articles_minimal(self, source: str | None = None, limit: int = 100, offset: int = 0):
-        """Minimal fields (id, source, title, scraped_at) — ~70% token savings vs full."""
-        return self.get_articles(source=source, limit=limit, offset=offset, fields="minimal")
-
-    def get_articles_standard(self, source: str | None = None, limit: int = 100, offset: int = 0):
-        """Standard fields (adds preview, category, published_at) — ~30% savings vs full."""
-        return self.get_articles(source=source, limit=limit, offset=offset, fields="standard")
 
     def get_articles_by_ids(self, ids: list[int], fields: str = "standard") -> list[dict]:
         """Fetch specific articles by IDs, useful for pasquin pipeline.

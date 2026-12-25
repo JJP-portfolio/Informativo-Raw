@@ -23,9 +23,6 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Optional
 
-API_URL = "https://ws.smn.gob.ar/map_items/weather"
-TIMEOUT = 15
-
 # ── Definición de regiones ─────────────────────────────────────────────────
 
 # Cada región tiene: nombre, emoji, y lista de (provincia, ciudad_representativa)
@@ -107,57 +104,67 @@ def _fetch_weather_data() -> list[dict]:
 
 
 _WTTR_TO_ES = {
-    "Clear": "Despejado", "Sunny": "Soleado", "Partly cloudy": "Parcialmente nublado",
-    "Partly Cloudy": "Parcialmente nublado", "Cloudy": "Nublado", "Overcast": "Cubierto",
-    "Mist": "Neblina", "Fog": "Niebla", "Light rain": "Lluvia ligera",
-    "Moderate rain": "Lluvia moderada", "Heavy rain": "Lluvia intensa",
-    "Light drizzle": "Llovizna ligera", "Light Drizzle": "Llovizna ligera",
-    "Drizzle": "Llovizna", "Light snow": "Nieve ligera", "Snow": "Nieve",
-    "Heavy snow": "Nieve intensa", "Thunderstorm": "Tormenta",
-    "Haze": "Bruma", "Patchy rain possible": "Posibilidad de lluvia",
-    "Patchy rain nearby": "Posibilidad de lluvia", "Patchy light rain": "Lluvia ligera irregular",
-    "Light rain shower": "Chubasco ligero", "Moderate or heavy rain shower": "Chubasco moderado/intenso",
-    "Torrential rain shower": "Chubasco torrencial", "Patchy light snow": "Nieve ligera irregular",
-    "Light freezing rain": "Lluvia helada ligera", "Blizzard": "Ventisca",
-    "Freezing fog": "Niebla helada", "Thundery outbreaks possible": "Posibilidad de tormentas",
-    "Thundery outbreaks in nearby": "Tormentas en la zona",
-    "Light drizzle": "Llovizna ligera", "Moderate rain": "Lluvia moderada",
-    "Heavy rain": "Lluvia intensa", "Light sleet": "Aguanieve ligera",
-    "Moderate or heavy sleet": "Aguanieve moderada/intensa",
-    "Light rain and snow": "Lluvia y nieve ligera", "Moderate or heavy rain and snow": "Lluvia y nieve moderada/intensa",
-    "Patchy sleet possible": "Posibilidad de aguanieve", "Patchy snow possible": "Posibilidad de nieve",
-    "Blowing snow": "Nieve con viento", "Heavy snow": "Nieve intensa",
-    "Ice pellets": "Granizo pequeño", "Light showers": "Lloviznas ligeras",
-    "Moderate or heavy showers": "Lloviznas moderadas/intensas",
-    "Torrential rain shower": "Chubasco torrencial",
-    "Freezing drizzle": "Llovizna helada", "Heavy freezing drizzle": "Llovizna helada intensa",
+    "Clear": "Despejado",
+    "Sunny": "Soleado",
+    "Partly cloudy": "Parcialmente nublado",
+    "Partly Cloudy": "Parcialmente nublado",
+    "Cloudy": "Nublado",
+    "Overcast": "Cubierto",
+    "Mist": "Neblina",
+    "Fog": "Niebla",
+    "Freezing fog": "Niebla helada",
+    "Haze": "Bruma",
+    "Smoky haze": "Bruma",
+    "Rain": "Lluvia",
+    "Light rain": "Lluvia ligera",
+    "Light Rain": "Lluvia ligera",
+    "Moderate rain": "Lluvia moderada",
+    "Moderate Rain": "Lluvia moderada",
+    "Heavy rain": "Lluvia intensa",
+    "Heavy Rain": "Lluvia intensa",
+    "Drizzle": "Llovizna",
+    "Light drizzle": "Llovizna ligera",
+    "Light Drizzle": "Llovizna ligera",
+    "Patchy light drizzle": "Llovizna ligera irregular",
+    "Freezing drizzle": "Llovizna helada",
+    "Heavy freezing drizzle": "Llovizna helada intensa",
     "Patchy freezing drizzle possible": "Posibilidad de llovizna helada",
-    "Mist": "Neblina", "Fog": "Niebla", "Freezing fog": "Niebla helada",
-    "Patchy light drizzle": "Llovizna ligera irregular", "Light drizzle": "Llovizna ligera",
-    "Freezing drizzle": "Llovizna helada", "Heavy freezing drizzle": "Llovizna helada intensa",
-    "Patchy light snow": "Nieve ligera irregular", "Light snow": "Nieve ligera",
-    "Patchy moderate snow": "Nieve moderada irregular", "Moderate snow": "Nieve moderada",
-    "Patchy heavy snow": "Nieve intensa irregular", "Heavy snow": "Nieve intensa",
-    "Blowing snow": "Nieve con viento", "Blizzard": "Ventisca",
-    "Patchy sleet possible": "Posibilidad de aguanieve", "Light sleet": "Aguanieve ligera",
-    "Moderate or heavy sleet": "Aguanieve moderada/intensa",
-    "Patchy hail possible": "Posibilidad de granizo", "Light hail": "Granizo ligero",
-    "Moderate or heavy hail": "Granizo moderado/intenso",
-    "Patchy light rain and snow": "Lluvia y nieve ligeras irregulares",
-    "Light rain and snow": "Lluvia y nieve ligeras",
-    "Moderate or heavy rain and snow": "Lluvia y nieve moderadas/intensas",
-    "Patchy light freezing rain": "Lluvia helada ligera irregular",
+    "Patchy rain possible": "Posibilidad de lluvia",
+    "Patchy rain nearby": "Posibilidad de lluvia",
+    "Patchy light rain": "Lluvia ligera irregular",
+    "Light rain shower": "Chubasco ligero",
+    "Moderate or heavy rain shower": "Chubasco moderado/intenso",
+    "Torrential rain shower": "Chubasco torrencial",
+    "Light showers": "Lloviznas ligeras",
+    "Moderate or heavy showers": "Lloviznas moderadas/intensas",
     "Light freezing rain": "Lluvia helada ligera",
+    "Patchy light freezing rain": "Lluvia helada ligera irregular",
     "Moderate or heavy freezing rain": "Lluvia helada moderada/intensa",
-    "Ice pellets": "Granizo pequeño", "Heavy ice pellets": "Granizo intenso",
-    "Patchy light sleet": "Aguanieve ligera irregular",
-    "Light sleet": "Aguanieve ligera",
-    "Moderate or heavy sleet": "Aguanieve moderada/intensa",
+    "Snow": "Nieve",
+    "Light snow": "Nieve ligera",
+    "Patchy light snow": "Nieve ligera irregular",
+    "Patchy snow possible": "Posibilidad de nieve",
     "Patchy moderate snow": "Nieve moderada irregular",
     "Moderate snow": "Nieve moderada",
     "Patchy heavy snow": "Nieve intensa irregular",
     "Heavy snow": "Nieve intensa",
+    "Blowing snow": "Nieve con viento",
+    "Blizzard": "Ventisca",
+    "Patchy sleet possible": "Posibilidad de aguanieve",
+    "Patchy light sleet": "Aguanieve ligera irregular",
+    "Light sleet": "Aguanieve ligera",
+    "Moderate or heavy sleet": "Aguanieve moderada/intensa",
+    "Light rain and snow": "Lluvia y nieve ligeras",
+    "Patchy light rain and snow": "Lluvia y nieve ligeras irregulares",
+    "Moderate or heavy rain and snow": "Lluvia y nieve moderadas/intensas",
+    "Patchy hail possible": "Posibilidad de granizo",
+    "Light hail": "Granizo ligero",
+    "Moderate or heavy hail": "Granizo moderado/intenso",
+    "Ice pellets": "Granizo pequeño",
+    "Heavy ice pellets": "Granizo intenso",
+    "Thunderstorm": "Tormenta",
     "Thundery outbreaks possible": "Posibilidad de tormentas",
+    "Thundery outbreaks in nearby": "Tormentas en la zona",
     "Patchy light rain with thunder or hail": "Lluvia ligera con truenos o granizo",
     "Moderate or heavy rain with thunder or hail": "Lluvia moderada/intensa con truenos o granizo",
     "Patchy light snow with thunder or hail": "Nieve ligera con truenos o granizo",
@@ -248,7 +255,7 @@ def _fetch_wttr_fallback() -> list[dict]:
                     "description": desc,
                     "humidity": int(current.get("humidity", 0)),
                     "wind_speed": int(current.get("windspeedKmph", 0)),
-                    "wing_deg": current.get("winddir16Point", ""),
+                    "wind_deg": current.get("winddir16Point", ""),
                 },
                 "updated": int(time.time()),
             })
@@ -270,7 +277,7 @@ def _parse_stations(raw: list[dict]) -> list[Estacion]:
             description=w.get("description", ""),
             humidity=w.get("humidity"),
             wind_speed=w.get("wind_speed"),
-            wind_deg=w.get("wing_deg", ""),
+            wind_deg=w.get("wind_deg", ""),
         )
         estaciones.append(est)
     return estaciones
@@ -300,38 +307,11 @@ def _buscar_ciudad(estaciones: list[Estacion], provincia: str, ciudad: str) -> O
     return None
 
 
-SMN_DESC_TO_ES = {
-    "Clear": "Despejado", "Sunny": "Soleado",
-    "Partly cloudy": "Parcialmente nublado", "Partly Cloudy": "Parcialmente nublado",
-    "Cloudy": "Nublado", "Overcast": "Cubierto",
-    "Mist": "Neblina", "Fog": "Niebla",
-    "Light rain": "Lluvia ligera", "Light Rain": "Lluvia ligera",
-    "Moderate rain": "Lluvia moderada", "Moderate Rain": "Lluvia moderada",
-    "Heavy rain": "Lluvia intensa", "Heavy Rain": "Lluvia intensa",
-    "Rain": "Lluvia",
-    "Light drizzle": "Llovizna ligera", "Light Drizzle": "Llovizna ligera",
-    "Drizzle": "Llovizna",
-    "Light snow": "Nieve ligera", "Snow": "Nieve",
-    "Heavy snow": "Nieve intensa", "Thunderstorm": "Tormenta",
-    "Haze": "Bruma", "Smoky haze": "Bruma",
-    "Patchy rain possible": "Posibilidad de lluvia",
-    "Light rain shower": "Chubasco ligero",
-    "Moderate or heavy rain shower": "Chubasco moderado/intenso",
-    "Torrential rain shower": "Chubasco torrencial",
-    "Patchy light rain": "Lluvia ligera irregular",
-    "Light freezing rain": "Lluvia helada ligera",
-    "Blizzard": "Ventisca",
-    "Freezing fog": "Niebla helada",
-    "Thundery outbreaks possible": "Posibilidad de tormentas",
-    "Thundery outbreaks in nearby": "Tormentas en la zona",
-}
-
-
 def _traducir_desc(desc: str) -> str:
     """Traduce descripción de clima al español."""
     if not desc:
         return "--"
-    return SMN_DESC_TO_ES.get(desc, _traducir_wttr_desc(desc))
+    return _traducir_wttr_desc(desc)
 
 
 def generar_bloque_clima(estaciones: list[Estacion] = None) -> str:
@@ -377,19 +357,6 @@ def generar_bloque_clima(estaciones: list[Estacion] = None) -> str:
     return "\n".join(lineas)
 
 
-def obtener_alertas() -> list[str]:
-    """Obtiene alertas meteorológicas activas del SMN.
-
-    NOTA: La API pública del SMN no tiene un endpoint de alertas accesible
-    sin parámetros adicionales (antes estaba en /alerts/type/AC o /alerts/type/IE
-    pero actualmente devuelve 404).
-
-    Por ahora retorna lista vacía. En el futuro se puede integrar con
-    scraping de la página de alertas https://www.smn.gob.ar/alertas.
-    """
-    return []
-
-
 def main():
     try:
         raw = _fetch_weather_data()
@@ -415,14 +382,6 @@ def main():
     else:
         bloque = generar_bloque_clima(estaciones)
         print(bloque)
-
-        # Alertas (si hubiera)
-        alertas = obtener_alertas()
-        if alertas:
-            print("\u26a0\ufe0f ALERTAS METEOROLÓGICAS")
-            for alerta in alertas:
-                print(f"  \u2022 {alerta}")
-            print("")
 
 
 if __name__ == "__main__":

@@ -60,12 +60,6 @@ def mock_sqlite_store(monkeypatch):
     mock_store_instance.get_articles.return_value = mock_articles
     mock_store_instance.count.return_value = len(mock_articles)
     mock_store_instance.get_articles_by_ids.side_effect = lambda ids, fields: [a for a in mock_articles if a["id"] in ids]
-    def _minimal_fields(a):
-        return {k: a[k] for k in ("id", "source", "title", "scraped_at") if k in a}
-    def _standard_fields(a):
-        return {k: a[k] for k in ("id", "source", "title", "preview", "category", "published_at", "scraped_at") if k in a}
-    mock_store_instance.get_articles_minimal.side_effect = lambda source, limit, offset: [_minimal_fields(a) for a in mock_articles[:limit]]
-    mock_store_instance.get_articles_standard.side_effect = lambda source, limit, offset: [_standard_fields(a) for a in mock_articles[:limit]]
     
     FIELD_SETS = {
         "minimal": {"id", "source", "title", "scraped_at"},

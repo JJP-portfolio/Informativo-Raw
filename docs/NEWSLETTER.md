@@ -147,11 +147,7 @@ El indicador principal es la **repetición entre fuentes**:
    - `python3 query.py -j -n 500` sin filtro, filtrar después con Python.
    - Evita 10 queries separadas.
 
-4. **Cache de clasificaciones.**
-   - `cache_manager.py` ya cachea clasificaciones.
-   - No reclasificar artículos ya procesados.
-
-5. **Plantilla mental, no template fijo.**
+4. **Plantilla mental, no template fijo.**
    - El formato conversacional se adapta solo.
    - El LLM ya sabe la estructura después de leer este doc.
 

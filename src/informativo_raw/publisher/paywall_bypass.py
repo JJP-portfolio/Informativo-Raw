@@ -322,16 +322,6 @@ def _try_playwright(url: str, source: str = "") -> str | None:
     except ImportError:
         return None
 
-    PAYWALL_URLS = [
-        "*.piano.io/*",
-        "*.tinypass.com/*",
-        "*.poool.fr/*",
-        "*.evolok.net/*",
-        "*.qiota.com/*",
-        "*.cxense.com/*",
-        "*.blueconic.net/*",
-    ]
-
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(

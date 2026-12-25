@@ -89,7 +89,7 @@ _ENTITY_BLACKLIST = {
     "Este", "Esta", "Estos", "Estas", "Ese", "Esa", "Esos", "Esas",
     "Su", "Sus", "Tu", "Mis", "Tus",
     "No", "Ni", "Ya", "Más", "Menos", "Muy", "Tan", "Tanto",
-    "Ayer", "Hoy", "Mañana", "Ahora", "Siempre", "Nunca", "Ya",
+    "Ayer", "Hoy", "Mañana", "Ahora", "Siempre", "Nunca",
     "Todo", "Toda", "Todos", "Todas", "Cada", "Varios", "Varias",
     "Hay", "Está", "Están", "Fue", "Era", "Son", "Será", "Es",
     "Al", "Del", "Les", "Algo", "Nada",
@@ -115,7 +115,6 @@ def _extraer_entidades(texto: str) -> set[str]:
     # (después de .!? o al inicio del texto)
     oraciones = re.split(r'(?<=[.!?])\s+', texto)
     inicio_oracion: set[str] = set()
-    pos = 0
     for oracion in oraciones:
         m = _WORD_PATTERN.search(oracion)
         if m:
@@ -182,7 +181,7 @@ def _extraer_terminos_completos(articulo: dict) -> set[str]:
         "de", "del", "en", "por", "para", "con", "sin", "sobre",
         "y", "e", "o", "u", "a", "ante", "bajo", "entre",
         "que", "como", "se", "su", "sus", "lo", "le", "les",
-        "no", "ni", "es", "fue", "era", "al", "del",
+        "no", "ni", "es", "fue", "era", "al",
         "este", "esta", "esto", "estos", "estas",
         "más", "menos", "muy", "tan", "tanto",
         "hay", "hace", "hizo", "tras", "luego", "después",
@@ -288,13 +287,7 @@ def similitud_articulos(a: dict, b: dict) -> tuple[bool, float]:
     
     if n_ent >= 3:
         return True, 0.55
-    
-    # Misma fuente: solo aplica para cables (pueden dividir una noticia en dos)
-    source_a = a.get("source", "").upper()
-    source_b = b.get("source", "").upper()
-    if source_a == source_b and source_a in TIER_CABLES and n_compartidos >= 3:
-        return True, 0.5
-    
+
     return False, 0.0
 
 

@@ -256,7 +256,10 @@ SOURCES = {
         "url": "https://www.c5n.com/",
         "status": "active",
         "type": "mainstream",
-        "note": "Editorial: progresista, oposición al oficialismo de derecha. Grupo Indalo. Scraper personalizado (estructura <a> envuelve <article>).",
+        "note": "Editorial: progresista, oposición al oficialismo de derecha. Grupo Indalo. WrappingLinkSource (<a class='news-article'> con <h2>).",
+        "wrapper_selector": "a.news-article",
+        "title_selector": "h2",
+        "min_title_len": 10,
     },
 
     # ── Nuevos medios editorializados (Batch 1, Fase 8) ────────────────────
@@ -675,9 +678,9 @@ SOURCES = {
     "LINKEDIN": {
         "name": "LinkedIn",
         "url": "https://www.linkedin.com/",
-        "status": "active",
+        "status": "paused",
         "type": "social_professional",
-        "note": "Perfiles públicos profesionales. Scraper personalizado para datos de trayectoria.",
+        "note": "DEPRECADO: pausado en el ciclo activo.",
     },
 
     # ── Nuevas agencias globales Junio 2026 ───────────────────────────────

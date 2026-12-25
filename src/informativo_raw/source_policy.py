@@ -83,12 +83,6 @@ ECONOMIC_GROUPS: dict[str, str] = {
     "C5N": "grupo_indalo",
     "PERFIL": "grupo_perfil",
 }
-# Grupo inverso: group_name → [sources]
-_GROUP_SOURCES: dict[str, list[str]] = {}
-for src, grp in ECONOMIC_GROUPS.items():
-    _GROUP_SOURCES.setdefault(grp, []).append(src)
-
-
 def grupo_economico(source: str) -> str:
     """Devuelve el grupo económico de una fuente.
     Si no está en ECONOMIC_GROUPS, la fuente es su propio grupo."""
@@ -97,21 +91,10 @@ def grupo_economico(source: str) -> str:
 
 def max_por_grupo(source: str) -> int:
     """Máximo de artículos por grupo económico.
-    
+
     Por tier: CABLES=3, COMUNITARIAS=3, ZO=2, MAINSTREAM=2, INFOBAE=1.
     """
-    s = source.upper()
-    if s in TIER_CABLES:
-        return 3
-    if s in TIER_COMUNITARIAS:
-        return 3
-    if s in TIER_ZO:
-        return 2
-    if s in TIER_MAINSTREAM:
-        return 2
-    if s in TIER_INFOBAE:
-        return 1
-    return 2
+    return max_por_fuente(source)
 
 # Fuentes no argentinas (wire services internacionales, excluye NA)
 NON_ARGENTINE_SOURCES = (TIER_CABLES - {"NA"}) | TIER_SECUNDARIAS

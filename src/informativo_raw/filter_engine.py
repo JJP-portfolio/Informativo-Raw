@@ -11,7 +11,7 @@ from informativo_raw.source_policy import (
     TIER_CABLES, TIER_CABLES_EN, TIER_CABLES_ES, TIER_COMUNITARIAS, TIER_FACTCHECK,
     TIER_INFOBAE, TIER_MAINSTREAM, TIER_ORDER, TIER_SECUNDARIAS, TIER_ZO,
     ZO_OTHER, ZO_STRICT,
-    _GROUP_SOURCES, get_credibility_threshold, get_scrape_frequency,
+    get_credibility_threshold, get_scrape_frequency,
     get_source_confidence,
     grupo_economico, max_por_fuente, max_por_grupo, penalizar_por_feedback,
     tier_de_fuente, update_source_confidence,
@@ -667,9 +667,9 @@ def _extraer_terminos_clave(titulo: str) -> list[str]:
         "tras", "luego", "después", "además", "también",
         "cada", "todo", "toda", "más", "menos", "muy",
         "este", "esta", "esto", "ese", "esa", "eso",
-        "entre", "contra", "durante", "mediante",
+        "contra", "durante", "mediante",
         "cómo", "cuándo", "dónde", "quién", "cuál",
-        "sin", "sobre", "bajo", "ante", "cabe",
+        "cabe",
     }
     palabras = re.findall(r"[a-záéíóúñ]+", (titulo or "").lower())
     filtradas = [p for p in palabras if p not in stopwords and len(p) > 4]

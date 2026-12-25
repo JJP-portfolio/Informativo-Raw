@@ -41,9 +41,6 @@ def reporte(conn) -> dict:
     por_estado = {row["estado"]: {"count": row["cnt"], "total_monto": row["total_monto"]} for row in cur.fetchall()}
 
     # Totales generales
-    cur = conn.execute("SELECT COUNT(*) AS total, COALESCE(SUM(monto), 0) AS total_monto FROM suscriptores WHERE estado='activo'")
-    activo_total = dict(cur.fetchone())
-
     cur = conn.execute("SELECT COUNT(*) FROM suscriptores")
     total_general = cur.fetchone()[0]
 

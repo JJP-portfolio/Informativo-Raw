@@ -118,18 +118,6 @@ def test_no_hay_emoji_incorrecto():
     assert "\U0001f4cd INTERNACIONALES" not in resultado
     assert "\U0001f4cd PROVINCIAL" not in resultado  # PROVINCIAL uses 🏛️
 
-def test_no_hay_duplicacion_clima():
-    """CLIMA ya no aparece como sección en el primer mensaje (se movió a segundo mensaje)."""
-    with patch("informativo_raw.publisher.formatear_pasquin.datetime") as mock:
-        mock.now.return_value = datetime(2026, 6, 24, 10, 0, 0)
-        mock.side_effect = lambda *a, **kw: datetime(*a, **kw)
-        resultado = formatear(PAYLOAD_REAL)
-
-    # CLIMA ya no está en SECTION_ORDER, pero el payload real legacy
-    # puede contenerlo. No fallamos si aparece o no — la sección CLIMA
-    # fue reemplazada por clima_smn.py en el segundo mensaje.
-    pass
-
 def test_no_hay_numeracion():
     """Los artículos NO tienen numeración 1) 2) 3), solo 🔹."""
     with patch("informativo_raw.publisher.formatear_pasquin.datetime") as mock:

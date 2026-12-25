@@ -101,8 +101,6 @@ def fetch_page(url: str) -> str | None:
         )
         if resp.status_code != 200:
             return None
-        # Detectar paywall
-        text_lower = resp.text.lower()
         soup = BeautifulSoup(resp.text, "lxml")
         # Limpiar navegación antes de revisar paywall (nav/footer tienen "suscribite")
         for tag in soup.find_all(["nav", "footer", "header", "aside", "script", "style"]):

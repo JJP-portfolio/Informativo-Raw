@@ -6,7 +6,7 @@ description: Catalogo actualizado de fuentes de noticias con linea editorial, ti
 # noticias-fuentes
 
 ## TLDR
-- Catalogo de ~115+ fuentes en 11 grupos y mapa operativo de tiers de `source_policy.py` (89 fuentes configuradas en `config/sources.py`, 84 activas)
+- Catalogo de ~115+ fuentes en 11 grupos y mapa operativo de tiers de `source_policy.py` (89 fuentes configuradas en `config/sources.py`, 83 activas)
 - `pasquin_data.py` usa `--perfil comunitario` y ventana diferenciada `--days 0` (96h procesos / 48h coyuntura) por defecto — ver `docs/EDITORIAL.md` para scoring, perfiles y filtros de ruido
 - `TIER_COMUNITARIAS` (20 activas): incluye `TIEMPOAR` (cooperativa), `FARCO`, `CANALABIERTO`, `LATINTA`, `ELGRITODELSUR`, `ENFANTTERRIBLE` y `RADIOGRAFICA`; `TIER_ZO` (14; 13 activas): suma `ELCACTUS`, `EL1DIGITAL` y `NOFICCIONWEB`
 - Télam: DEFUNCT cerrada por Milei (Decreto 548/2024)

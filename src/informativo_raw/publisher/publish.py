@@ -226,7 +226,6 @@ def archive_pasquin(text, date_str):
 
 def update_docs(text, date_str):
     os.makedirs(DOCS_DIR, exist_ok=True)
-    today = datetime.now().strftime("%Y-%m-%d")
 
     html = f"""<!DOCTYPE html>
 <html lang="es">

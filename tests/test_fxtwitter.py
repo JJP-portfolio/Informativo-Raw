@@ -16,7 +16,6 @@ from informativo_raw.publisher.fxtwitter import (
     _api_get_v2,
     fetch_tweet,
     fetch_thread,
-    fetch_tweet_legacy,
     extract_tweet_id,
     normalize_tweet,
     MAX_RETRIES,
@@ -177,35 +176,6 @@ class TestFetchThread:
         ]
         result = fetch_thread("seed3")
         assert result == {"tweet": "data"}
-
-
-class TestFetchTweetLegacy:
-    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
-    @patch("informativo_raw.publisher.fxtwitter.time.sleep")
-    def test_exito(self, mock_sleep, mock_urlopen):
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = b'{"code": 200}'
-        mock_resp.__enter__.return_value = mock_resp
-        mock_urlopen.return_value = mock_resp
-
-        result = fetch_tweet_legacy("999")
-        assert result == {"code": 200}
-
-    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
-    @patch("informativo_raw.publisher.fxtwitter.time.sleep")
-    def test_error(self, mock_sleep, mock_urlopen):
-        mock_urlopen.side_effect = Exception("fail")
-        result = fetch_tweet_legacy("999")
-        assert result is None
-
-    @patch("informativo_raw.publisher.fxtwitter.urllib.request.urlopen")
-    @patch("informativo_raw.publisher.fxtwitter.time.sleep")
-    def test_cache_hit_legacy(self, mock_sleep, mock_urlopen):
-        """fetch_tweet_legacy usa mismo cache que v2."""
-        _cache_set("v1:status/777", {"cached_legacy": True})
-        result = fetch_tweet_legacy("777")
-        assert result == {"cached_legacy": True}
-        mock_urlopen.assert_not_called()
 
 
 # ══════════════════════════════════════════════════════════

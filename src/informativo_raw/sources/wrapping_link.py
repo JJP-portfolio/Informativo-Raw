@@ -10,7 +10,7 @@ from informativo_raw.sources.base import BaseSource, register_source
 logger = logging.getLogger(__name__)
 
 
-@register_source(["INFOBAE", "LETRAP", "ANDIGITAL"])
+@register_source(["INFOBAE", "LETRAP", "ANDIGITAL", "C5N"])
 class WrappingLinkSource(BaseSource):
     """
     For sites where <a class="..."> wraps the article container

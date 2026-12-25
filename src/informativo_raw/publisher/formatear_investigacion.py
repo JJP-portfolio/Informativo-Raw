@@ -114,43 +114,8 @@ def get_thread(seed_id: str) -> list[dict]:
 
 
 # ═══════════════════════════════════════════════════════════════════
-#  DESCARGA Y OCR
-# ═══════════════════════════════════════════════════════════════════
-
-def ocr_images(images: list[str]) -> dict[str, str]:
-    """Descarga imágenes y corre OCR. Devuelve dict {url: texto}."""
-    result = {}
-    if not images:
-        return result
-    for img_url in images:
-        local = download_image(img_url)
-        if local:
-            try:
-                texto = ocr(local)
-                if texto.strip():
-                    result[img_url] = texto.strip()
-            except Exception:
-                logger.warning("OCR falló para %s", img_url[-60:])
-            finally:
-                if os.path.exists(local):
-                    os.remove(local)
-                    try:
-                        os.rmdir(os.path.dirname(local))
-                    except OSError:
-                        pass  # directorio no vacío o no eliminable, OK
-    return result
-
-
-# ═══════════════════════════════════════════════════════════════════
 #  FORMATO "ME ENTERÉ POR TWITTER"
 # ═══════════════════════════════════════════════════════════════════
-
-
-def summarize_tweet_text(text: str, max_len: int = 200) -> str:
-    """Acorta texto de tweet para usar en el informe."""
-    if len(text) <= max_len:
-        return text.replace("\n", " ").strip()
-    return text.replace("\n", " ")[:max_len].rsplit(" ", 1)[0] + "..."
 
 
 def _build_lead(thread: list[dict], all_text: str) -> str:
@@ -399,8 +364,6 @@ def build_informe(
     if not thread:
         return ""
 
-    handle = thread[0].get("author_handle", "?")
-    
     # Texto base: tweets
     all_text = _get_all_text(thread, ocr_map)
     
@@ -1198,14 +1161,7 @@ def main():
     source_data = None
     if not args.no_sources:
         logger.info("Buscando fuentes externas en el hilo...")
-        
-        # Texto combinado para extraer URLs
-        all_text_for_urls = " ".join(tw.get("text", "") for tw in all_thread)
-        if ocr_map:
-            all_text_for_urls += " " + " ".join(ocr_map.values())
-        if transcriptions:
-            all_text_for_urls += " " + " ".join(transcriptions)
-        
+
         source_data = process_sources(
             thread_text=" ".join(tw.get("text", "") for tw in all_thread),
             ocr_text=" ".join(ocr_map.values()) if ocr_map else "",

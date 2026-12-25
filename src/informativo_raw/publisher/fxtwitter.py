@@ -17,7 +17,6 @@ import time
 import urllib.error
 import urllib.request
 
-API_BASE_V1 = "https://api.fxtwitter.com"
 API_BASE_V2 = "https://api.fxtwitter.com/2"
 REQUEST_DELAY = 1.0  # 1s entre requests para evitar rate-limiting de fxtwitter
 USER_AGENT = "fxtwitter.py/1.0 (informativo-raw)"
@@ -69,7 +68,7 @@ def _api_get_v2(path: str) -> dict | None:
                 data = json.loads(resp.read().decode("utf-8"))
                 _cache_set(cache_key, data)
                 return data
-        except urllib.error.HTTPError as e:
+        except urllib.error.HTTPError:
             if attempt < MAX_RETRIES:
                 time.sleep(2 ** attempt)  # backoff: 2s, 4s
                 continue
@@ -97,43 +96,6 @@ def fetch_thread(seed_id: str) -> dict | None:
     if data and isinstance(data.get("thread"), list):
         return data
     return _api_get_v2(f"/status/{seed_id}")
-
-
-def fetch_tweet_legacy(tweet_id: str) -> dict | None:
-    """Obtiene un tweet por ID usando API v1 (compatibilidad) con cache y retry."""
-    cache_key = f"v1:status/{tweet_id}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
-
-    url = f"{API_BASE_V1}/status/{tweet_id}"
-
-    for attempt in range(1, MAX_RETRIES + 1):
-        time.sleep(REQUEST_DELAY)
-        ctx = ssl.create_default_context()
-        try:
-            req = urllib.request.Request(
-                url,
-                headers={
-                    "Accept": "application/json",
-                    "User-Agent": USER_AGENT,
-                },
-            )
-            with urllib.request.urlopen(req, timeout=15, context=ctx) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                _cache_set(cache_key, data)
-                return data
-        except urllib.error.HTTPError as e:
-            if attempt < MAX_RETRIES:
-                time.sleep(2 ** attempt)
-                continue
-            return None
-        except Exception:
-            if attempt < MAX_RETRIES:
-                time.sleep(2 ** attempt)
-                continue
-            return None
-    return None
 
 
 def extract_tweet_id(url: str) -> str | None:

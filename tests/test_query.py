@@ -59,7 +59,7 @@ class TestMainCli:
         mock_store_cls.return_value = mock_store
 
         with patch("sys.argv", ["query.py"]), \
-             patch("sys.stdout") as mock_stdout:
+             patch("sys.stdout"):
             from informativo_raw.query import main
             main()
 

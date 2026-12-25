@@ -153,8 +153,6 @@ def _dia_semana(dt: datetime) -> str:
 
 
 def _format_fecha(dt: datetime) -> str:
-    meses = ["", "enero", "febrero", "marzo", "abril", "mayo", "junio",
-             "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
     return f"{_dia_semana(dt)} {dt.day}/{dt.month}/{dt.year}"
 
 
