@@ -190,5 +190,45 @@ class TestGetTierMessage:
         assert get_tier_message(tier) == ""
 
 
+class TestDaoSqlite:
+    """Tests reales sobre SQLite temporal para el repositorio de suscripciones."""
+
+    @pytest.fixture
+    def bot_db(self, tmp_path, monkeypatch):
+        import informativo_raw.publisher.bot_suscripciones as bs
+
+        db_file = str(tmp_path / "suscriptores.db")
+        monkeypatch.setattr(bs, "DB_PATH", db_file)
+        bs.init_db()
+        return bs
+
+    def test_ciclo_completo_suscriptor(self, bot_db):
+        bot_db.init_db()  # idempotente
+        sid = bot_db.guardar_suscriptor(101, "@ana", "ana@ejemplo.com", "/comp/1.jpg")
+        assert isinstance(sid, int)
+
+        row = bot_db.get_suscriptor_por_id(sid)
+        assert row == (sid, 101, "@ana", "ana@ejemplo.com", "pendiente_activacion", None, 0)
+
+        bot_db.actualizar_monto(sid, 1500)
+        bot_db.set_esperando_confirmacion(sid, True)
+        assert bot_db.get_suscriptor_por_id(sid)[5:] == (1500, 1)
+
+        bot_db.activar_suscriptor(sid)
+        assert bot_db.get_suscriptor_por_user_id(101) == (sid, "ana@ejemplo.com", "activo", 1500, 0)
+
+        sid2 = bot_db.guardar_suscriptor(202, "@luis", "luis@ejemplo.com", "/comp/2.jpg")
+        bot_db.rechazar_suscriptor(sid2)
+        assert bot_db.get_suscriptor_por_id(sid2)[4] == "rechazado"
+        assert bot_db.get_suscriptor_por_user_id(999999) is None
+
+    def test_rate_limit(self, bot_db):
+        assert bot_db.check_rate_limit(555) is True
+        for _ in range(bot_db.RATE_LIMIT_MAX_ATTEMPTS):
+            bot_db.register_attempt(555)
+        assert bot_db.check_rate_limit(555) is False
+        assert bot_db.check_rate_limit(666) is True
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

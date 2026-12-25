@@ -315,3 +315,75 @@ class TestMainHitlGate:
         assert segundo_path.read_text(encoding="utf-8") == ""
         assert cierre_path.read_text(encoding="utf-8") == ""
 
+
+class TestPublishHelpers:
+    def test_load_token_y_chat_id(self, tmp_path, monkeypatch):
+        from informativo_raw.publisher import publish as publish_mod
+
+        chat_file = tmp_path / "chat_id.txt"
+        monkeypatch.setattr(publish_mod, "CHAT_ID_PATH", str(chat_file))
+        monkeypatch.setenv("TELEGRAM_TOKEN", "tok-123")
+        assert publish_mod.load_token() == "tok-123"
+
+        monkeypatch.delenv("TELEGRAM_TOKEN", raising=False)
+        monkeypatch.setattr("informativo_raw.publisher.publish.read_telegram_token", lambda: None)
+        with pytest.raises(SystemExit) as exc:
+            publish_mod.load_token()
+        assert exc.value.code == 1
+
+        monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+        publish_mod.save_chat_id(" -100999 ")
+        assert publish_mod.load_chat_id() == "-100999"
+
+    def test_archive_y_update_archive_index(self, tmp_path, monkeypatch):
+        from pathlib import Path
+        from informativo_raw.publisher import publish as publish_mod
+
+        archivo_dir = tmp_path / "archivo"
+        monkeypatch.setattr(publish_mod, "ARCHIVO_DIR", str(archivo_dir))
+        saved = Path(publish_mod.archive_pasquin("Contenido archivado", "domingo, 20 de diciembre de 2026"))
+        assert saved.exists()
+        assert saved.read_text(encoding="utf-8") == "Contenido archivado"
+
+        publish_mod.update_archive_index()
+        idx_html = (archivo_dir / "index.html").read_text(encoding="utf-8")
+        assert saved.name in idx_html
+
+    def test_git_push_sin_cambios_y_con_cambios(self, tmp_path, monkeypatch):
+        import subprocess
+        from informativo_raw.publisher import publish as publish_mod
+
+        monkeypatch.setattr(publish_mod, "REPO_DIR", str(tmp_path))
+
+        # returncode 0 en git diff --cached --quiet → sin cambios nuevos
+        with patch.object(
+            publish_mod.subprocess,
+            "run",
+            side_effect=[MagicMock(returncode=0), MagicMock(returncode=0)],
+        ) as mock_run:
+            publish_mod.git_push()
+        assert mock_run.call_count == 2
+
+        # returncode 1 → commit + push con timeout=30
+        with patch.object(
+            publish_mod.subprocess,
+            "run",
+            side_effect=[
+                MagicMock(returncode=0),
+                MagicMock(returncode=1),
+                MagicMock(returncode=0),
+                MagicMock(returncode=0),
+            ],
+        ) as mock_run:
+            publish_mod.git_push()
+        assert mock_run.call_count == 4
+        assert all(call.kwargs.get("timeout") == 30 for call in mock_run.call_args_list)
+
+        # Error de git no rompe
+        with patch.object(
+            publish_mod.subprocess,
+            "run",
+            side_effect=subprocess.CalledProcessError(1, "git", stderr="boom"),
+        ):
+            publish_mod.git_push()
+

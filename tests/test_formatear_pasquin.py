@@ -5,6 +5,8 @@ import json
 
 from datetime import datetime
 from unittest.mock import patch
+
+import pytest
 from informativo_raw.publisher.formatear_pasquin import (
     formatear, SECTION_EMOJIS, SECTION_ORDER, generar_cierre,
     generar_segundo_mensaje, _extraer_fuentes,
@@ -544,4 +546,72 @@ def test_render_pasquin_body_fallback_truncar_en_whatsapp():
 
     assert "Texto suficientemente largo" not in tg_body
     assert "Texto suficientemente largo" in wa_body
+
+
+def test_main_renderiza_y_marca_hitl_rendered(tmp_path, monkeypatch, capsys):
+    """main() escribe segundo_mensaje.txt y sella el run HITL aprobado."""
+    import io
+    import sys
+
+    from informativo_raw.hitl import HitlStore
+    from informativo_raw.publisher import formatear_pasquin as fp
+
+    db_file = str(tmp_path / "hitl.db")
+    segundo_file = tmp_path / "segundo_mensaje.txt"
+    hitl = HitlStore(db_file)
+    run = hitl.create_run([1])
+    hitl.record_decision(run["run_id"], 1, "include")
+    hitl.approve(run["run_id"])
+
+    payload = {
+        "date": "domingo, 20 de diciembre de 2026",
+        "sections": {
+            "NACIONALES": [{
+                "id": 1,
+                "title": "Cooperativa recuperó puestos de trabajo",
+                "preview": "La asamblea confirmó la continuidad productiva.",
+                "source": "ANRED",
+            }],
+        },
+        "_hitl": {"run_id": run["run_id"]},
+    }
+    monkeypatch.setattr(fp, "DB_PATH", db_file)
+    monkeypatch.setattr(fp, "SEGUNDO_MENSAJE_PATH", str(segundo_file))
+    monkeypatch.setattr("informativo_raw.publisher.clima_smn.generar_bloque_clima", lambda: "")
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload, ensure_ascii=False)))
+
+    fp.main()
+
+    captured = capsys.readouterr()
+    assert "Cooperativa recuperó puestos de trabajo" in captured.out
+    assert f"HITL listo para publicar: {run['run_id']}" in captured.err
+    assert segundo_file.exists()
+    assert hitl.get_run(run["run_id"])["status"] == "ready_to_publish"
+
+
+def test_main_hitl_rechaza_run_sin_aprobar(tmp_path, monkeypatch, capsys):
+    """main() propaga ValueError si el run HITL aún no fue aprobado."""
+    import io
+    import sys
+
+    from informativo_raw.hitl import HitlStore
+    from informativo_raw.publisher import formatear_pasquin as fp
+
+    db_file = str(tmp_path / "hitl.db")
+    hitl = HitlStore(db_file)
+    run = hitl.create_run([1])
+
+    payload = {
+        "sections": {"NACIONALES": [{"id": 1, "title": "Nota sin aprobar", "source": "ANRED"}]},
+        "_hitl": {"run_id": run["run_id"]},
+    }
+    monkeypatch.setattr(fp, "DB_PATH", db_file)
+    monkeypatch.setattr(fp, "SEGUNDO_MENSAJE_PATH", str(tmp_path / "segundo.txt"))
+    monkeypatch.setattr("informativo_raw.publisher.clima_smn.generar_bloque_clima", lambda: "")
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload, ensure_ascii=False)))
+
+    with pytest.raises(ValueError, match="aprobación HITL válida"):
+        fp.main()
+
+    assert "HITL rechazó el borrador" in capsys.readouterr().err
 
